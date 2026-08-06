@@ -1,21 +1,146 @@
+// frontend/src/pages/Homepage.jsx
+
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
+import API from '../services/api';
 
 function Homepage() {
   const navigate = useNavigate();
   const { addToCart } = useCart();
 
-  const popularCakes = [
-    { id: 1, name: 'Chocolate Truffle Cake', price: 2250, rating: 4.7, image: '/images/cakes/birthday-chocolate.jpg' },
-    { id: 2, name: 'Red Velvet Cake', price: 2150, rating: 4.6, image: '/images/cakes/wedding-red-velvet.jpg' },
-    { id: 3, name: 'Happy Birthday Cake', price: 2000, rating: 4.8, image: '/images/cakes/birthday-rainbow.jpg' },
-    { id: 4, name: 'Black Forest Cake', price: 2300, rating: 4.7, image: '/images/cakes/birthday-caramel.jpg' },
-    { id: 5, name: 'Blueberry Cheesecake', price: 2450, rating: 4.6, image: '/images/cakes/anniversary-fruit.jpg' },
-    { id: 6, name: 'Rainbow Cake', price: 2200, rating: 4.8, image: '/images/cakes/birthday-rainbow.jpg' },
-    { id: 7, name: 'Ferrero Rocher Cake', price: 2750, rating: 4.9, image: '/images/cakes/wedding-chocolate.jpg' },
-    { id: 8, name: 'Pink Flower Cake', price: 2350, rating: 4.7, image: '/images/cakes/anniversary-red.png' },
-  ];
+  // ===== STATE =====
+  const [loading, setLoading] = useState(true);
+  const [popularCakes, setPopularCakes] = useState([]);
+  const [features, setFeatures] = useState([
+    { icon: '🎨', title: 'Customize Cake', link: '/customize' },
+    { icon: '🤖', title: 'AI Recommendations', link: '/recommendations' },
+    { icon: '🧠', title: 'Personality Test', link: '/personality-test' },
+    { icon: '📱', title: 'AR Preview', link: '/ar-preview' },
+    { icon: '📦', title: 'Dessert Box', link: '/desserts' },
+    { icon: '🎉', title: 'Occasions', link: '/occasions' },
+    { icon: '💬', title: 'AI Chatbot', link: '/chatbot' },
+    { icon: '🔔', title: 'Reminders', link: '/reminders' },
+    { icon: '🚚', title: 'Track Order', link: '/track/1' },
+    { icon: '🏆', title: 'Rewards & Secret', link: '/secret-menu' },
+  ]);
+  const [categories, setCategories] = useState([]);
+  const [testimonials, setTestimonials] = useState([]);
+  const [stats, setStats] = useState({
+    totalProducts: 0,
+    happyCustomers: 0,
+    totalOrders: 0
+  });
 
+  // ===== FETCH DATA =====
+  useEffect(() => {
+    const fetchHomeData = async () => {
+      try {
+        setLoading(true);
+        
+        // Fetch all data in parallel
+        const [productsRes, categoriesRes, reviewsRes, ordersRes] = await Promise.all([
+          API.get('/products?limit=8&sort=popular'),
+          API.get('/categories'),
+          API.get('/admin/reviews?limit=3'),
+          API.get('/admin/orders/stats/summary')
+        ]);
+
+        console.log('📦 Products:', productsRes.data);
+        console.log('📦 Categories:', categoriesRes.data);
+        console.log('📦 Reviews:', reviewsRes.data);
+        console.log('📦 Orders Stats:', ordersRes.data);
+
+        // Process products
+        let products = [];
+        if (Array.isArray(productsRes.data)) {
+          products = productsRes.data;
+        } else if (productsRes.data && productsRes.data.data) {
+          products = productsRes.data.data;
+        }
+
+        // Format popular cakes
+        const formattedCakes = products.slice(0, 8).map(p => ({
+          id: p._id || p.id,
+          name: p.name,
+          price: p.price,
+          rating: p.rating || p.averageRating || 4.5,
+          image: p.image || 'https://via.placeholder.com/300x160/fce4ec/d81b60?text=🎂',
+          _id: p._id || p.id
+        }));
+        setPopularCakes(formattedCakes);
+
+        // Process categories
+        let cats = [];
+        if (Array.isArray(categoriesRes.data)) {
+          cats = categoriesRes.data;
+        } else if (categoriesRes.data && categoriesRes.data.data) {
+          cats = categoriesRes.data.data;
+        }
+        setCategories(cats.slice(0, 6));
+
+        // Process testimonials (from reviews)
+        let reviews = [];
+        if (Array.isArray(reviewsRes.data)) {
+          reviews = reviewsRes.data;
+        } else if (reviewsRes.data && reviewsRes.data.data) {
+          reviews = reviewsRes.data.data;
+        }
+        const formattedTestimonials = reviews.slice(0, 3).map(r => ({
+          name: r.userName || 'Customer',
+          comment: r.comment || 'Amazing cakes!',
+          rating: r.rating || 5,
+          date: r.createdAt
+        }));
+        setTestimonials(formattedTestimonials);
+
+        // Process stats
+        let statsData = {};
+        if (ordersRes.data && ordersRes.data.data) {
+          statsData = ordersRes.data.data;
+        } else {
+          statsData = ordersRes.data;
+        }
+        setStats({
+          totalProducts: products.length || 0,
+          happyCustomers: statsData.totalOrders ? Math.floor(statsData.totalOrders * 1.5) : 1200,
+          totalOrders: statsData.totalOrders || 0
+        });
+
+      } catch (error) {
+        console.error('❌ Error fetching homepage data:', error);
+        // Load fallback data
+        loadFallbackData();
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchHomeData();
+  }, []);
+
+  // ===== FALLBACK DATA =====
+  const loadFallbackData = () => {
+    const fallbackCakes = [
+      { id: 1, name: 'Chocolate Truffle Cake', price: 2250, rating: 4.7, image: '/images/cakes/birthday-chocolate.jpg' },
+      { id: 2, name: 'Red Velvet Cake', price: 2150, rating: 4.6, image: '/images/cakes/wedding-red-velvet.jpg' },
+      { id: 3, name: 'Happy Birthday Cake', price: 2000, rating: 4.8, image: '/images/cakes/birthday-rainbow.jpg' },
+      { id: 4, name: 'Black Forest Cake', price: 2300, rating: 4.7, image: '/images/cakes/birthday-caramel.jpg' },
+      { id: 5, name: 'Blueberry Cheesecake', price: 2450, rating: 4.6, image: '/images/cakes/anniversary-fruit.jpg' },
+      { id: 6, name: 'Rainbow Cake', price: 2200, rating: 4.8, image: '/images/cakes/birthday-rainbow.jpg' },
+      { id: 7, name: 'Ferrero Rocher Cake', price: 2750, rating: 4.9, image: '/images/cakes/wedding-chocolate.jpg' },
+      { id: 8, name: 'Pink Flower Cake', price: 2350, rating: 4.7, image: '/images/cakes/anniversary-red.png' },
+    ];
+    setPopularCakes(fallbackCakes);
+    setTestimonials([
+      { name: 'Ahmed Khan', comment: 'Best cakes in town! Absolutely delicious!', rating: 5 },
+      { name: 'Fatima Ali', comment: 'Amazing quality and timely delivery. Love it!', rating: 5 },
+      { name: 'Usman Raza', comment: 'The customization options are fantastic!', rating: 5 }
+    ]);
+    setStats({ totalProducts: 37, happyCustomers: 1200, totalOrders: 450 });
+  };
+
+  // ===== HANDLE ADD TO CART =====
   const handleAddToCart = (cake) => {
     const customization = {
       size: '2lb',
@@ -24,9 +149,28 @@ function Homepage() {
       toppings: []
     };
     addToCart(cake, customization);
-    alert(`🎉 "${cake.name}" added to cart!`);
+    alert('🎉 "' + cake.name + '" added to cart!');
   };
 
+  // ===== LOADING STATE =====
+  if (loading) {
+    return (
+      <div style={{
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        minHeight: '100vh',
+        background: 'linear-gradient(135deg, #fff5f7 0%, #ffffff 50%, #fce4ec 100%)'
+      }}>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: '48px', marginBottom: '10px' }}>⏳</div>
+          <h2 style={{ color: '#4a1a2a' }}>Loading SmartBake Hub...</h2>
+        </div>
+      </div>
+    );
+  }
+
+  // ===== MAIN RENDER =====
   return (
     <div>
 
@@ -39,7 +183,6 @@ function Homepage() {
         overflow: 'hidden'
       }}>
 
-        {/* LEFT SIDE: Text Content */}
         <div style={{
           display: 'flex',
           flexDirection: 'column',
@@ -116,7 +259,7 @@ function Homepage() {
                 Order Now
               </button>
               <button
-                onClick={() => navigate('/all-cakes')}
+                onClick={() => navigate('/products')}
                 style={{
                   backgroundColor: 'transparent',
                   color: '#d81b60',
@@ -137,7 +280,7 @@ function Homepage() {
                   e.target.style.color = '#d81b60';
                 }}
               >
-                Explore Cakes
+                Explore Products
               </button>
             </div>
 
@@ -148,13 +291,12 @@ function Homepage() {
             }}>
               <span style={{ fontSize: '20px', color: '#f06292' }}>⭐️⭐️⭐️⭐️⭐️</span>
               <span style={{ fontSize: '14px', color: '#5d3a4a', fontWeight: '500' }}>
-                4.9 out of 5 from over 1k reviews
+                4.9 out of 5 from over {stats.happyCustomers.toLocaleString()} reviews
               </span>
             </div>
           </div>
         </div>
 
-        {/* ===== RIGHT SIDE: YOUR IMAGE (my-cake.jpg) ===== */}
         <div style={{
           display: 'flex',
           alignItems: 'center',
@@ -162,25 +304,6 @@ function Homepage() {
           padding: '40px',
           position: 'relative'
         }}>
-          <div style={{
-            position: 'absolute',
-            top: '10%',
-            right: '5%',
-            width: '200px',
-            height: '200px',
-            borderRadius: '50%',
-            background: 'rgba(255,255,255,0.3)'
-          }}></div>
-          <div style={{
-            position: 'absolute',
-            bottom: '10%',
-            left: '5%',
-            width: '150px',
-            height: '150px',
-            borderRadius: '50%',
-            background: 'rgba(255,255,255,0.2)'
-          }}></div>
-
           <div style={{
             width: '100%',
             maxWidth: '450px',
@@ -227,7 +350,7 @@ function Homepage() {
         </div>
       </section>
 
-      {/* ===== FEATURES GRID (10 Features) ===== */}
+      {/* ===== FEATURES GRID ===== */}
       <section style={{
         padding: '60px 20px',
         backgroundColor: '#ffffff',
@@ -249,36 +372,34 @@ function Homepage() {
           maxWidth: '1100px',
           margin: '0 auto'
         }}>
-          {[
-            { icon: '🎨', title: 'Customize Cake', link: '/customize' },
-            { icon: '🤖', title: 'AI Recommendations', link: '/recommendations' },
-            { icon: '🎤', title: 'Voice to Cake', link: '/voice-to-cake' },
-            { icon: '🧠', title: 'Personality Test', link: '/personality-test' },
-            { icon: '📦', title: 'Dessert Box', link: '/dessert-box' },
-            { icon: '🎉', title: 'Occasion Packages', link: '/packages' },
-            { icon: '🔔', title: 'Reminders', link: '/reminders' },
-            { icon: '🔮', title: 'Secret Menu', link: '/secret-menu' },
-            { icon: '🏆', title: 'Cake Battle', link: '/cake-battle' },
-            { icon: '✨', title: 'Mood Themes', link: '/mood-themes' },
-          ].map((feature, index) => (
+          {features.map((feature, index) => (
             <div
               key={index}
-              onClick={() => navigate(feature.link)}
+              onClick={() => {
+                try {
+                  navigate(feature.link);
+                } catch (error) {
+                  alert('📍 "' + feature.title + '" page coming soon!');
+                }
+              }}
               style={{
                 backgroundColor: '#fdf2f5',
                 padding: '25px 15px',
                 borderRadius: '16px',
                 transition: 'all 0.3s ease',
                 cursor: 'pointer',
-                border: '1px solid #fce4ec'
+                border: '1px solid #fce4ec',
+                position: 'relative'
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.transform = 'translateY(-5px)';
                 e.currentTarget.style.boxShadow = '0 8px 30px rgba(216, 27, 96, 0.08)';
+                e.currentTarget.style.borderColor = '#d81b60';
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.transform = 'translateY(0)';
                 e.currentTarget.style.boxShadow = 'none';
+                e.currentTarget.style.borderColor = '#fce4ec';
               }}
             >
               <div style={{ fontSize: '36px' }}>{feature.icon}</div>
@@ -408,9 +529,103 @@ function Homepage() {
             </div>
           ))}
         </div>
+
+        <div style={{ marginTop: '30px' }}>
+          <button
+            onClick={() => navigate('/products')}
+            style={{
+              padding: '12px 35px',
+              backgroundColor: 'transparent',
+              color: '#d81b60',
+              border: '2px solid #d81b60',
+              borderRadius: '30px',
+              fontSize: '16px',
+              fontWeight: '600',
+              cursor: 'pointer',
+              transition: 'all 0.3s ease'
+            }}
+            onMouseEnter={(e) => {
+              e.target.style.backgroundColor = '#d81b60';
+              e.target.style.color = '#fff';
+              e.target.style.transform = 'scale(1.05)';
+            }}
+            onMouseLeave={(e) => {
+              e.target.style.backgroundColor = 'transparent';
+              e.target.style.color = '#d81b60';
+              e.target.style.transform = 'scale(1)';
+            }}
+          >
+            View All Products →
+          </button>
+        </div>
       </section>
 
-      {/* ===== LUCKY ORDER & MOOD THEMES ===== */}
+      {/* ===== TESTIMONIALS ===== */}
+      {testimonials.length > 0 && (
+        <section style={{
+          padding: '60px 20px',
+          backgroundColor: '#ffffff',
+          textAlign: 'center'
+        }}>
+          <h2 style={{
+            fontSize: '32px',
+            color: '#4a1a2a',
+            marginBottom: '10px',
+            fontWeight: '700'
+          }}>
+            What Our Customers Say
+          </h2>
+          <p style={{
+            fontSize: '16px',
+            color: '#5d3a4a',
+            marginBottom: '40px'
+          }}>
+            Real reviews from real customers
+          </p>
+
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+            gap: '25px',
+            maxWidth: '1000px',
+            margin: '0 auto'
+          }}>
+            {testimonials.map((testimonial, index) => (
+              <div
+                key={index}
+                style={{
+                  backgroundColor: '#fdf2f5',
+                  padding: '25px',
+                  borderRadius: '16px',
+                  border: '1px solid #fce4ec',
+                  textAlign: 'left'
+                }}
+              >
+                <div style={{ fontSize: '20px', color: '#f06292' }}>
+                  {'⭐'.repeat(Math.floor(testimonial.rating || 5))}
+                </div>
+                <p style={{
+                  fontSize: '15px',
+                  color: '#4a1a2a',
+                  marginTop: '10px',
+                  lineHeight: '1.6'
+                }}>
+                  "{testimonial.comment}"
+                </p>
+                <div style={{
+                  marginTop: '12px',
+                  fontWeight: '600',
+                  color: '#d81b60'
+                }}>
+                  - {testimonial.name}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ===== LUCKY ORDER & LOYALTY REWARDS ===== */}
       <section style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
@@ -457,10 +672,11 @@ function Homepage() {
           textAlign: 'center',
           border: '1px solid #fce4ec'
         }}>
-          <div style={{ fontSize: '48px' }}>🎨</div>
-          <h3 style={{ fontSize: '22px', color: '#4a1a2a', marginBottom: '10px' }}>Mood Themes</h3>
-          <p style={{ color: '#5d3a4a', marginBottom: '15px' }}>Change website look based on your mood</p>
+          <div style={{ fontSize: '48px' }}>🏆</div>
+          <h3 style={{ fontSize: '22px', color: '#4a1a2a', marginBottom: '10px' }}>Loyalty Rewards</h3>
+          <p style={{ color: '#5d3a4a', marginBottom: '15px' }}>Earn points and unlock exclusive rewards!</p>
           <button
+            onClick={() => navigate('/secret-menu')}
             style={{
               backgroundColor: '#d81b60',
               color: '#fff',
@@ -474,9 +690,8 @@ function Homepage() {
             }}
             onMouseEnter={(e) => e.target.style.transform = 'scale(1.03)'}
             onMouseLeave={(e) => e.target.style.transform = 'scale(1)'}
-            onClick={() => alert('🎨 Mood Themes Coming Soon!')}
           >
-            Try Themes →
+            View Rewards →
           </button>
         </div>
       </section>
@@ -491,7 +706,8 @@ function Homepage() {
         maxWidth: '1000px',
         margin: '0 auto',
         textAlign: 'center',
-        color: '#fff'
+        color: '#fff',
+        borderRadius: '16px'
       }}>
         <div>
           <div style={{ fontSize: '32px' }}>🥚</div>
@@ -515,6 +731,40 @@ function Homepage() {
         </div>
       </section>
 
+      {/* ===== STATS ===== */}
+      <section style={{
+        padding: '40px 20px',
+        backgroundColor: '#ffffff',
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+        gap: '20px',
+        maxWidth: '1000px',
+        margin: '0 auto',
+        textAlign: 'center'
+      }}>
+        <div>
+          <div style={{ fontSize: '32px', color: '#d81b60' }}>🎂</div>
+          <h3 style={{ fontSize: '24px', color: '#4a1a2a', fontWeight: 'bold' }}>
+            {stats.totalProducts}+
+          </h3>
+          <p style={{ color: '#5d3a4a' }}>Products</p>
+        </div>
+        <div>
+          <div style={{ fontSize: '32px', color: '#d81b60' }}>👥</div>
+          <h3 style={{ fontSize: '24px', color: '#4a1a2a', fontWeight: 'bold' }}>
+            {stats.happyCustomers.toLocaleString()}+
+          </h3>
+          <p style={{ color: '#5d3a4a' }}>Happy Customers</p>
+        </div>
+        <div>
+          <div style={{ fontSize: '32px', color: '#d81b60' }}>📦</div>
+          <h3 style={{ fontSize: '24px', color: '#4a1a2a', fontWeight: 'bold' }}>
+            {stats.totalOrders.toLocaleString()}+
+          </h3>
+          <p style={{ color: '#5d3a4a' }}>Orders Delivered</p>
+        </div>
+      </section>
+
       {/* ===== FOOTER ===== */}
       <footer style={{
         backgroundColor: '#fdf2f5',
@@ -522,11 +772,34 @@ function Homepage() {
         textAlign: 'center',
         borderTop: '1px solid #fce4ec'
       }}>
-        <p style={{
-          color: '#5d3a4a',
-          fontSize: '14px'
+        <div style={{
+          display: 'flex',
+          justifyContent: 'center',
+          gap: '20px',
+          flexWrap: 'wrap',
+          marginBottom: '15px'
         }}>
-          © 2024 SmartBake Hub. All rights reserved.
+          <span onClick={() => navigate('/about')} style={{ color: '#5d3a4a', fontSize: '13px', cursor: 'pointer' }}>
+            About
+          </span>
+          <span onClick={() => navigate('/contact')} style={{ color: '#5d3a4a', fontSize: '13px', cursor: 'pointer' }}>
+            Contact
+          </span>
+          <span onClick={() => navigate('/products')} style={{ color: '#5d3a4a', fontSize: '13px', cursor: 'pointer' }}>
+            Products
+          </span>
+          <span onClick={() => navigate('/customize')} style={{ color: '#5d3a4a', fontSize: '13px', cursor: 'pointer' }}>
+            Custom Cakes
+          </span>
+          <span onClick={() => navigate('/desserts')} style={{ color: '#d81b60', fontSize: '13px', cursor: 'pointer', fontWeight: '600' }}>
+            📦 Dessert Box
+          </span>
+          <span onClick={() => navigate('/checkout')} style={{ color: '#d81b60', fontSize: '13px', cursor: 'pointer', fontWeight: '600' }}>
+            💳 Checkout
+          </span>
+        </div>
+        <p style={{ color: '#5d3a4a', fontSize: '14px', marginTop: '10px' }}>
+          © 2024 SmartBake Hub. All rights reserved. 🧁
         </p>
       </footer>
 

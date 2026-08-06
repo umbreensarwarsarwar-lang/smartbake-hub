@@ -1,14 +1,57 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import API from '../services/api';
 
 function Login() {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  // ✅ Check if already logged in - Prevents redirect loop
+  useEffect(() => {
+    const token = localStorage.getItem('token');
+    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    
+    if (token && user.email) {
+      // Already logged in, redirect based on role
+      if (user.role === 'admin') {
+        navigate('/admin');
+      } else {
+        navigate('/dashboard');
+      }
+    }
+  }, [navigate]);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    alert('🔐 Login feature coming soon!');
+    setLoading(true);
+    setError('');
+
+    try {
+      const response = await API.post('/auth/login', {
+        email,
+        password
+      });
+
+      // Save token and user data to localStorage
+      localStorage.setItem('token', response.data.token);
+      localStorage.setItem('user', JSON.stringify(response.data.user));
+
+      // Redirect based on role
+      const role = response.data.user.role;
+      if (role === 'admin') {
+        navigate('/admin');
+      } else {
+        navigate('/dashboard');
+      }
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Login failed. Please try again.';
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -23,17 +66,15 @@ function Login() {
       justifyContent: 'center',
       position: 'relative'
     }}>
-      {/* Dark Overlay */}
       <div style={{
         position: 'absolute',
         top: 0,
         left: 0,
         right: 0,
         bottom: 0,
-        backgroundColor: 'rgba(0,0,0,0.50)'
+        backgroundColor: 'rgba(0,0,0,0.55)'
       }}></div>
 
-      {/* White Form Box */}
       <div style={{
         position: 'relative',
         zIndex: 1,
@@ -44,8 +85,6 @@ function Login() {
         width: '100%',
         boxShadow: '0 20px 60px rgba(0,0,0,0.3)'
       }}>
-        
-        {/* ===== BRAND NAME AT TOP ===== */}
         <h1 style={{
           color: '#3E1F0B',
           fontSize: '32px',
@@ -66,8 +105,21 @@ function Login() {
           LOGIN
         </p>
 
+        {error && (
+          <div style={{
+            backgroundColor: '#ffebee',
+            color: '#c62828',
+            padding: '10px',
+            borderRadius: '8px',
+            marginBottom: '15px',
+            fontSize: '14px',
+            textAlign: 'center'
+          }}>
+            {error}
+          </div>
+        )}
+
         <form onSubmit={handleSubmit}>
-          {/* EMAIL ADDRESS */}
           <div style={{ marginBottom: '14px' }}>
             <label style={{
               display: 'block',
@@ -110,7 +162,6 @@ function Login() {
             />
           </div>
 
-          {/* PASSWORD */}
           <div style={{ marginBottom: '18px' }}>
             <label style={{
               display: 'block',
@@ -153,36 +204,39 @@ function Login() {
             />
           </div>
 
-          {/* LOGIN BUTTON */}
           <button
             type="submit"
+            disabled={loading}
             style={{
               width: '100%',
               padding: '12px',
-              backgroundColor: '#6B2E2E',
+              backgroundColor: loading ? '#aaaaaa' : '#6B2E2E',
               color: '#ffffff',
               border: 'none',
               borderRadius: '10px',
               fontSize: '15px',
               fontWeight: '700',
-              cursor: 'pointer',
+              cursor: loading ? 'not-allowed' : 'pointer',
               transition: 'all 0.3s ease',
               letterSpacing: '0.5px'
             }}
             onMouseEnter={(e) => {
-              e.target.style.backgroundColor = '#4a2018';
-              e.target.style.transform = 'translateY(-2px)';
+              if (!loading) {
+                e.target.style.backgroundColor = '#4a2018';
+                e.target.style.transform = 'translateY(-2px)';
+              }
             }}
             onMouseLeave={(e) => {
-              e.target.style.backgroundColor = '#6B2E2E';
-              e.target.style.transform = 'translateY(0)';
+              if (!loading) {
+                e.target.style.backgroundColor = '#6B2E2E';
+                e.target.style.transform = 'translateY(0)';
+              }
             }}
           >
-            LOGIN TO THE HUB
+            {loading ? 'Logging in...' : 'LOGIN TO THE HUB'}
           </button>
         </form>
 
-        {/* Forgot Password */}
         <div style={{
           textAlign: 'center',
           marginTop: '14px'
@@ -200,7 +254,6 @@ function Login() {
           </Link>
         </div>
 
-        {/* Sign Up Link */}
         <p style={{
           textAlign: 'center',
           marginTop: '12px',
@@ -212,7 +265,9 @@ function Login() {
             color: '#6B2E2E',
             fontWeight: '600',
             textDecoration: 'none',
-            transition: 'color 0.3s ease'
+            borderBottom: '1.5px solid #d4a373',
+            paddingBottom: '2px',
+            transition: 'color 0.3s'
           }}
           onMouseEnter={(e) => e.target.style.color = '#4a2018'}
           onMouseLeave={(e) => e.target.style.color = '#6B2E2E'}
@@ -221,7 +276,6 @@ function Login() {
           </Link>
         </p>
 
-        {/* Bake Hub Brand at Bottom */}
         <div style={{
           textAlign: 'center',
           marginTop: '16px',

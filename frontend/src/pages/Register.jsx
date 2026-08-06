@@ -1,15 +1,36 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import API from '../services/api';
 
 function Register() {
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    alert('🎉 Registration feature coming soon!');
+    setLoading(true);
+    setError('');
+
+    try {
+      const response = await API.post('/auth/register', {
+        name,
+        email,
+        password
+      });
+
+      alert(response.data.message || '✅ Registration successful! Please login.');
+      navigate('/login');
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Registration failed. Please try again.';
+      setError(msg);
+      alert('❌ ' + msg);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -24,7 +45,6 @@ function Register() {
       justifyContent: 'center',
       position: 'relative'
     }}>
-      {/* Dark Overlay */}
       <div style={{
         position: 'absolute',
         top: 0,
@@ -34,7 +54,6 @@ function Register() {
         backgroundColor: 'rgba(0,0,0,0.50)'
       }}></div>
 
-      {/* White Form Box */}
       <div style={{
         position: 'relative',
         zIndex: 1,
@@ -45,8 +64,6 @@ function Register() {
         width: '100%',
         boxShadow: '0 20px 60px rgba(0,0,0,0.3)'
       }}>
-        
-        {/* ===== BRAND NAME AT TOP ===== */}
         <h1 style={{
           color: '#3E1F0B',
           fontSize: '32px',
@@ -67,8 +84,20 @@ function Register() {
           SIGN UP
         </p>
 
+        {error && (
+          <div style={{
+            backgroundColor: '#ffebee',
+            color: '#c62828',
+            padding: '10px',
+            borderRadius: '8px',
+            marginBottom: '15px',
+            fontSize: '14px'
+          }}>
+            {error}
+          </div>
+        )}
+
         <form onSubmit={handleSubmit}>
-          {/* FULL NAME */}
           <div style={{ marginBottom: '12px' }}>
             <label style={{
               display: 'block',
@@ -111,7 +140,6 @@ function Register() {
             />
           </div>
 
-          {/* EMAIL ADDRESS */}
           <div style={{ marginBottom: '12px' }}>
             <label style={{
               display: 'block',
@@ -154,7 +182,6 @@ function Register() {
             />
           </div>
 
-          {/* PASSWORD */}
           <div style={{ marginBottom: '18px' }}>
             <label style={{
               display: 'block',
@@ -197,36 +224,39 @@ function Register() {
             />
           </div>
 
-          {/* SIGN UP BUTTON */}
           <button
             type="submit"
+            disabled={loading}
             style={{
               width: '100%',
               padding: '12px',
-              backgroundColor: '#6B2E2E',
+              backgroundColor: loading ? '#aaaaaa' : '#6B2E2E',
               color: '#ffffff',
               border: 'none',
               borderRadius: '10px',
               fontSize: '15px',
               fontWeight: '700',
-              cursor: 'pointer',
+              cursor: loading ? 'not-allowed' : 'pointer',
               transition: 'all 0.3s ease',
               letterSpacing: '0.5px'
             }}
             onMouseEnter={(e) => {
-              e.target.style.backgroundColor = '#4a2018';
-              e.target.style.transform = 'translateY(-2px)';
+              if (!loading) {
+                e.target.style.backgroundColor = '#4a2018';
+                e.target.style.transform = 'translateY(-2px)';
+              }
             }}
             onMouseLeave={(e) => {
-              e.target.style.backgroundColor = '#6B2E2E';
-              e.target.style.transform = 'translateY(0)';
+              if (!loading) {
+                e.target.style.backgroundColor = '#6B2E2E';
+                e.target.style.transform = 'translateY(0)';
+              }
             }}
           >
-            SIGN UP 🚀
+            {loading ? 'Creating account...' : 'SIGN UP 🚀'}
           </button>
         </form>
 
-        {/* Login Link */}
         <p style={{
           textAlign: 'center',
           marginTop: '14px',
@@ -238,7 +268,9 @@ function Register() {
             color: '#6B2E2E',
             fontWeight: '600',
             textDecoration: 'none',
-            transition: 'color 0.3s ease'
+            borderBottom: '1.5px solid #d4a373',
+            paddingBottom: '2px',
+            transition: 'color 0.3s'
           }}
           onMouseEnter={(e) => e.target.style.color = '#4a2018'}
           onMouseLeave={(e) => e.target.style.color = '#6B2E2E'}
@@ -247,7 +279,6 @@ function Register() {
           </Link>
         </p>
 
-        {/* Bake Hub Brand at Bottom */}
         <div style={{
           textAlign: 'center',
           marginTop: '16px',

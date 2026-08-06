@@ -1,66 +1,283 @@
+// frontend/src/pages/TrackOrder.jsx
+
 import { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
+import API from '../services/api';
 
 function TrackOrder() {
-  const navigate = useNavigate();
   const { id } = useParams();
-  
-  // ===== ORDER DATA =====
-  const [order, setOrder] = useState({
-    id: id || '#SBH1256',
-    date: '12 May 2024',
-    status: 'Processing',
-    items: [
-      { name: 'Chocolate Truffle Cake', quantity: 1, price: 2450 },
-      { name: 'Sprinkles', quantity: 1, price: 50 }
-    ],
-    total: 2500,
-    deliveryAddress: 'House #12, Street 5, Faisalabad',
-    estimatedDelivery: '15 May 2024, 6:00 PM'
-  });
+  const navigate = useNavigate();
+  const [order, setOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [currentStep, setCurrentStep] = useState(0);
+  const [estimatedTime, setEstimatedTime] = useState(null);
+  const [trackingHistory, setTrackingHistory] = useState([]);
+  const [error, setError] = useState(null);
 
-  // ===== TRACKING STATUS STEPS =====
-  const steps = ['Order Placed', 'Preparing', 'Baking', 'Packaging', 'Out for Delivery', 'Delivered'];
-  
-  // ===== CURRENT STEP INDEX =====
-  const [currentStep, setCurrentStep] = useState(1);
-  const [isTracking, setIsTracking] = useState(true);
+  // ===== TRACKING STEPS =====
+  const trackingSteps = [
+    { id: 0, label: 'Order Placed', icon: '📋', description: 'Your order has been received' },
+    { id: 1, label: 'Confirmed', icon: '✅', description: 'Order confirmed and processing' },
+    { id: 2, label: 'Preparing', icon: '👨‍🍳', description: 'Our chefs are preparing your cake' },
+    { id: 3, label: 'Baking', icon: '🔥', description: 'Your cake is being baked fresh' },
+    { id: 4, label: 'Decorating', icon: '🎨', description: 'Adding the final touches' },
+    { id: 5, label: 'Packaging', icon: '📦', description: 'Carefully packaging your order' },
+    { id: 6, label: 'Out for Delivery', icon: '🚚', description: 'On its way to you!' },
+    { id: 7, label: 'Delivered', icon: '🏠', description: 'Order delivered successfully! 🎉' }
+  ];
 
-  // ===== SIMULATE REAL-TIME TRACKING =====
+  // ===== FETCH ORDER FROM BACKEND =====
   useEffect(() => {
-    if (isTracking && currentStep < steps.length - 1) {
-      const timer = setTimeout(() => {
-        setCurrentStep(prev => prev + 1);
-      }, 4000); // Move to next step every 4 seconds
-      return () => clearTimeout(timer);
-    }
-  }, [currentStep, isTracking]);
+    const fetchOrder = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+        
+        console.log('📡 Fetching order:', id);
+        
+        // ✅ Try to get order from backend
+        const response = await API.get(`/orders/${id}`);
+        console.log('📦 Order response:', response.data);
+        
+        let orderData = response.data;
+        if (response.data && response.data.data) {
+          orderData = response.data.data;
+        }
+        if (response.data && response.data.success && response.data.data) {
+          orderData = response.data.data;
+        }
+        
+        setOrder(orderData);
+        updateStep(orderData.status);
+        
+        // ✅ Try to get tracking info
+        try {
+          const trackResponse = await API.get(`/orders/${id}/track`);
+          console.log('📍 Tracking response:', trackResponse.data);
+          
+          let trackData = trackResponse.data;
+          if (trackResponse.data && trackResponse.data.data) {
+            trackData = trackResponse.data.data;
+          }
+          
+          if (trackData && trackData.steps) {
+            setTrackingHistory(trackData.steps);
+          }
+          
+          // ✅ Update step from tracking data
+          if (trackData && trackData.status) {
+            updateStep(trackData.status);
+          }
+          
+          // ✅ Set estimated time
+          if (trackData && trackData.estimatedDelivery) {
+            const estDate = new Date(trackData.estimatedDelivery);
+            const now = new Date();
+            const diffMs = estDate - now;
+            if (diffMs > 0) {
+              setEstimatedTime(Math.round(diffMs / (1000 * 60)));
+            }
+          }
+          
+        } catch (trackError) {
+          console.log('⚠️ Tracking API not available:', trackError.message);
+          // Use default tracking based on status
+          updateStep(orderData.status);
+        }
+        
+      } catch (error) {
+        console.error('❌ Error fetching order:', error);
+        setError(error.response?.data?.message || 'Failed to load order details');
+        
+        // ✅ Show demo data if API fails
+        const demoOrder = getDemoOrder();
+        setOrder(demoOrder);
+        updateStep(demoOrder.status);
+        setEstimatedTime(45);
+        
+      } finally {
+        setLoading(false);
+      }
+    };
 
-  // ===== GET STATUS ICON =====
-  const getStatusIcon = (status) => {
-    switch(status) {
-      case 'Order Placed': return '📝';
-      case 'Preparing': return '👨‍🍳';
-      case 'Baking': return '🔥';
-      case 'Packaging': return '📦';
-      case 'Out for Delivery': return '🚚';
-      case 'Delivered': return '✅';
-      default: return '📦';
+    if (id) {
+      fetchOrder();
+    } else {
+      navigate('/my-orders');
     }
+  }, [id, navigate]);
+
+  // ===== UPDATE STEP BASED ON STATUS =====
+  const updateStep = (status) => {
+    const statusMap = {
+      'Pending': 0,
+      'Placed': 0,
+      'Processing': 1,
+      'Confirmed': 1,
+      'Preparing': 2,
+      'Baking': 3,
+      'Decorating': 4,
+      'Packaging': 5,
+      'Out for Delivery': 6,
+      'Delivered': 7,
+      'Cancelled': -1
+    };
+    
+    const step = statusMap[status] !== undefined ? statusMap[status] : 0;
+    setCurrentStep(step);
+    
+    // Calculate estimated time
+    if (step !== -1 && step < trackingSteps.length - 1) {
+      const remainingSteps = trackingSteps.length - step - 1;
+      const mins = remainingSteps * 15 + 10;
+      setEstimatedTime(mins);
+    } else {
+      setEstimatedTime(null);
+    }
+  };
+
+  // ===== DEMO ORDER (Fallback) =====
+  const getDemoOrder = () => {
+    return {
+      _id: id || '1',
+      orderId: 'SBH-2024-001',
+      items: [
+        { name: 'Chocolate Truffle Cake', price: 2450, quantity: 1, image: 'https://via.placeholder.com/120x120/fdf2f5/d81b60?text=🎂' },
+        { name: 'Chocolate Cupcake', price: 1250, quantity: 6, image: 'https://via.placeholder.com/120x120/fdf2f5/d81b60?text=🧁' }
+      ],
+      total: 3700,
+      status: 'Preparing',
+      deliveryAddress: '123 Street, Lahore, Pakistan',
+      createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      estimatedDelivery: new Date(Date.now() + 45 * 60 * 1000).toISOString(),
+      paymentMethod: 'Credit Card',
+      specialInstructions: 'Please add a birthday message on the cake'
+    };
   };
 
   // ===== GET STATUS COLOR =====
   const getStatusColor = (status) => {
-    switch(status) {
-      case 'Order Placed': return '#FF9800';
-      case 'Preparing': return '#2196F3';
-      case 'Baking': return '#FF5722';
-      case 'Packaging': return '#9C27B0';
-      case 'Out for Delivery': return '#4CAF50';
-      case 'Delivered': return '#4CAF50';
-      default: return '#9E9E9E';
+    const colors = {
+      'Delivered': '#4CAF50',
+      'Processing': '#FF9800',
+      'Cancelled': '#f44336',
+      'Preparing': '#2196F3',
+      'Out for Delivery': '#9C27B0',
+      'Baking': '#FF5722',
+      'Decorating': '#E91E63',
+      'Packaging': '#795548',
+      'Pending': '#9E9E9E',
+      'Placed': '#9E9E9E',
+      'Confirmed': '#2196F3'
+    };
+    return colors[status] || '#9E9E9E';
+  };
+
+  const getStatusIcon = (status) => {
+    const icons = {
+      'Delivered': '✅',
+      'Processing': '🔄',
+      'Cancelled': '❌',
+      'Preparing': '⏳',
+      'Out for Delivery': '🚚',
+      'Baking': '🔥',
+      'Decorating': '🎨',
+      'Packaging': '📦',
+      'Pending': '📋',
+      'Placed': '📋',
+      'Confirmed': '✅'
+    };
+    return icons[status] || '📦';
+  };
+
+  // ===== FORMAT DATE =====
+  const formatDate = (dateString) => {
+    if (!dateString) return 'N/A';
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  };
+
+  // ===== CALCULATE PROGRESS =====
+  const getProgress = () => {
+    if (currentStep === -1) return 0;
+    return Math.round((currentStep / (trackingSteps.length - 1)) * 100);
+  };
+
+  // ===== HANDLE SUPPORT =====
+  const handleSupport = (type) => {
+    if (type === 'chat') {
+      alert('💬 Live Chat: How can we help you?');
+    } else if (type === 'call') {
+      alert('📞 Calling +92-300-1234567');
+    } else if (type === 'email') {
+      alert('📧 Send email to support@smartbakehub.com');
     }
   };
+
+  // ===== LOADING STATE =====
+  if (loading) {
+    return (
+      <div style={{
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        minHeight: '70vh',
+        background: 'linear-gradient(135deg, #fff5f7 0%, #ffffff 50%, #fce4ec 100%)'
+      }}>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: '48px', marginBottom: '10px' }}>⏳</div>
+          <h2 style={{ color: '#4a1a2a' }}>Loading order details...</h2>
+        </div>
+      </div>
+    );
+  }
+
+  // ===== ORDER NOT FOUND =====
+  if (!order && !loading) {
+    return (
+      <div style={{
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        minHeight: '70vh',
+        background: 'linear-gradient(135deg, #fff5f7 0%, #ffffff 50%, #fce4ec 100%)'
+      }}>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: '60px' }}>🔍</div>
+          <h2 style={{ color: '#4a1a2a' }}>Order Not Found</h2>
+          <p style={{ color: '#5d3a4a' }}>The order you're looking for doesn't exist.</p>
+          <button
+            onClick={() => navigate('/my-orders')}
+            style={{
+              marginTop: '15px',
+              padding: '10px 30px',
+              backgroundColor: '#d81b60',
+              color: '#fff',
+              border: 'none',
+              borderRadius: '25px',
+              fontSize: '16px',
+              fontWeight: '600',
+              cursor: 'pointer'
+            }}
+          >
+            ← Back to Orders
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ===== MAIN RENDER =====
+  if (!order) return null;
+  
+  const isCancelled = order.status === 'Cancelled';
+  const progress = isCancelled ? 0 : getProgress();
 
   return (
     <div style={{
@@ -78,7 +295,7 @@ function TrackOrder() {
         alignItems: 'center',
         flexWrap: 'wrap',
         gap: '15px',
-        marginBottom: '30px'
+        marginBottom: '25px'
       }}>
         <div>
           <h1 style={{
@@ -86,17 +303,17 @@ function TrackOrder() {
             color: '#4a1a2a',
             fontWeight: 'bold'
           }}>
-            📍 Track Your Order
+            📍 Track Order
           </h1>
           <p style={{
             color: '#5d3a4a',
             fontSize: '15px'
           }}>
-            Order {order.id} • {order.date}
+            Order #{order.orderId || order.orderNumber || order._id?.slice(-6) || 'N/A'}
           </p>
         </div>
         <button
-          onClick={() => navigate('/dashboard')}
+          onClick={() => navigate('/my-orders')}
           style={{
             padding: '10px 25px',
             backgroundColor: 'transparent',
@@ -117,24 +334,25 @@ function TrackOrder() {
             e.target.style.color = '#d81b60';
           }}
         >
-          ← Back to Dashboard
+          ← Back to Orders
         </button>
       </div>
 
-      {/* ===== TRACKING PROGRESS ===== */}
+      {/* ===== ORDER STATUS CARD ===== */}
       <div style={{
         backgroundColor: '#ffffff',
-        borderRadius: '20px',
-        padding: '35px',
+        borderRadius: '16px',
+        padding: '25px',
         border: '1px solid #fce4ec',
-        boxShadow: '0 4px 20px rgba(0,0,0,0.04)',
-        marginBottom: '25px'
+        marginBottom: '25px',
+        boxShadow: '0 4px 20px rgba(216, 27, 96, 0.06)'
       }}>
         <div style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          marginBottom: '30px'
+          flexWrap: 'wrap',
+          gap: '15px'
         }}>
           <div>
             <div style={{
@@ -144,13 +362,37 @@ function TrackOrder() {
               Current Status
             </div>
             <div style={{
-              fontSize: '24px',
-              fontWeight: 'bold',
-              color: getStatusColor(steps[currentStep])
+              display: 'flex',
+              alignItems: 'center',
+              gap: '10px',
+              marginTop: '4px'
             }}>
-              {getStatusIcon(steps[currentStep])} {steps[currentStep]}
+              <span style={{
+                padding: '6px 20px',
+                borderRadius: '20px',
+                fontSize: '16px',
+                fontWeight: 'bold',
+                color: '#fff',
+                backgroundColor: isCancelled ? '#f44336' : getStatusColor(order.status),
+                border: 'none'
+              }}>
+                {getStatusIcon(order.status)} {order.status}
+              </span>
+              {!isCancelled && estimatedTime !== null && (
+                <span style={{
+                  fontSize: '13px',
+                  color: '#5d3a4a',
+                  backgroundColor: '#fdf2f5',
+                  padding: '4px 14px',
+                  borderRadius: '15px',
+                  border: '1px solid #fce4ec'
+                }}>
+                  ⏱️ ~{estimatedTime} min remaining
+                </span>
+              )}
             </div>
           </div>
+
           <div style={{
             textAlign: 'right'
           }}>
@@ -158,125 +400,196 @@ function TrackOrder() {
               fontSize: '14px',
               color: '#5d3a4a'
             }}>
-              Estimated Delivery
+              Order Placed
             </div>
             <div style={{
-              fontSize: '18px',
-              fontWeight: 'bold',
+              fontSize: '15px',
+              fontWeight: '600',
               color: '#4a1a2a'
             }}>
-              {order.estimatedDelivery}
+              {formatDate(order.createdAt)}
             </div>
           </div>
         </div>
+      </div>
 
-        {/* ===== PROGRESS BAR ===== */}
+      {/* ===== PROGRESS BAR ===== */}
+      {!isCancelled && (
         <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          position: 'relative',
-          marginBottom: '20px'
+          backgroundColor: '#ffffff',
+          borderRadius: '16px',
+          padding: '25px',
+          border: '1px solid #fce4ec',
+          marginBottom: '25px',
+          boxShadow: '0 4px 20px rgba(216, 27, 96, 0.06)'
         }}>
-          {/* Progress Line */}
           <div style={{
-            position: 'absolute',
-            top: '50%',
-            left: '5%',
-            right: '5%',
-            height: '4px',
-            backgroundColor: '#fce4ec',
-            transform: 'translateY(-50%)',
-            zIndex: 0
-          }}>
-            <div style={{
-              width: `${(currentStep / (steps.length - 1)) * 100}%`,
-              height: '100%',
-              backgroundColor: '#d81b60',
-              borderRadius: '2px',
-              transition: 'width 0.5s ease'
-            }} />
-          </div>
-
-          {/* Steps */}
-          {steps.map((step, index) => (
-            <div
-              key={index}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                zIndex: 1,
-                cursor: 'pointer'
-              }}
-              onClick={() => alert(`📍 ${step}`)}
-            >
-              <div style={{
-                width: '40px',
-                height: '40px',
-                borderRadius: '50%',
-                backgroundColor: index <= currentStep ? '#d81b60' : '#fce4ec',
-                color: index <= currentStep ? '#fff' : '#5d3a4a',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: '18px',
-                fontWeight: 'bold',
-                transition: 'all 0.5s ease',
-                boxShadow: index <= currentStep ? '0 0 0 6px rgba(216, 27, 96, 0.15)' : 'none'
-              }}>
-                {index + 1}
-              </div>
-              <div style={{
-                fontSize: '11px',
-                color: index <= currentStep ? '#d81b60' : '#5d3a4a',
-                fontWeight: index <= currentStep ? '600' : '400',
-                marginTop: '6px',
-                textAlign: 'center',
-                maxWidth: '60px',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis'
-              }}>
-                {step}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* ===== LIVE TRACKING STATUS ===== */}
-        <div style={{
-          display: 'flex',
-          justifyContent: 'center',
-          gap: '20px',
-          flexWrap: 'wrap',
-          marginTop: '15px',
-          padding: '15px',
-          backgroundColor: '#fdf2f5',
-          borderRadius: '12px'
-        }}>
-          <span style={{
             display: 'flex',
+            justifyContent: 'space-between',
             alignItems: 'center',
-            gap: '8px',
-            fontSize: '14px',
-            color: '#5d3a4a'
+            marginBottom: '10px'
           }}>
             <span style={{
-              width: '10px',
-              height: '10px',
-              borderRadius: '50%',
-              backgroundColor: currentStep < steps.length - 1 ? '#4CAF50' : '#9E9E9E',
-              animation: currentStep < steps.length - 1 ? 'pulse 1.5s infinite' : 'none'
+              fontSize: '14px',
+              fontWeight: '600',
+              color: '#4a1a2a'
+            }}>
+              🎯 Order Progress
+            </span>
+            <span style={{
+              fontSize: '14px',
+              fontWeight: 'bold',
+              color: '#d81b60'
+            }}>
+              {progress}%
+            </span>
+          </div>
+
+          <div style={{
+            width: '100%',
+            height: '8px',
+            backgroundColor: '#fce4ec',
+            borderRadius: '4px',
+            overflow: 'hidden'
+          }}>
+            <div style={{
+              width: progress + '%',
+              height: '100%',
+              background: 'linear-gradient(90deg, #d81b60, #f06292)',
+              borderRadius: '4px',
+              transition: 'width 1s ease'
             }} />
-            {currentStep < steps.length - 1 ? '🟢 Live Tracking Active' : '✅ Order Delivered'}
-          </span>
-          <span style={{
-            fontSize: '14px',
+          </div>
+
+          <div style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            marginTop: '8px',
+            fontSize: '11px',
             color: '#5d3a4a'
           }}>
-            ⏱️ Updated just now
-          </span>
+            <span>⏳ Started</span>
+            <span>🚚 In Progress</span>
+            <span>🏠 Delivered</span>
+          </div>
+        </div>
+      )}
+
+      {/* ===== TRACKING STEPS ===== */}
+      <div style={{
+        backgroundColor: '#ffffff',
+        borderRadius: '16px',
+        padding: '25px',
+        border: '1px solid #fce4ec',
+        marginBottom: '25px',
+        boxShadow: '0 4px 20px rgba(216, 27, 96, 0.06)'
+      }}>
+        <h3 style={{
+          fontSize: '18px',
+          color: '#4a1a2a',
+          fontWeight: 'bold',
+          marginBottom: '20px'
+        }}>
+          📋 Tracking Timeline
+        </h3>
+
+        <div style={{
+          position: 'relative',
+          paddingLeft: '35px'
+        }}>
+          {trackingSteps.map((step, index) => {
+            const isCompleted = index <= currentStep;
+            const isCurrent = index === currentStep;
+            const isCancelledStep = isCancelled && index === 0;
+
+            return (
+              <div
+                key={step.id}
+                style={{
+                  position: 'relative',
+                  paddingBottom: index < trackingSteps.length - 1 ? '25px' : '0',
+                  borderLeft: index < trackingSteps.length - 1 ? '2px solid ' + (isCompleted && !isCancelled ? '#d81b60' : '#fce4ec') : 'none',
+                  paddingLeft: '20px',
+                  opacity: isCompleted || isCancelledStep ? 1 : 0.4
+                }}
+              >
+                <div style={{
+                  position: 'absolute',
+                  left: '-6px',
+                  top: '0',
+                  width: '28px',
+                  height: '28px',
+                  borderRadius: '50%',
+                  backgroundColor: isCompleted && !isCancelled ? '#d81b60' : isCancelledStep ? '#f44336' : '#fce4ec',
+                  border: '2px solid ' + (isCompleted && !isCancelled ? '#d81b60' : isCancelledStep ? '#f44336' : '#fce4ec'),
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  boxShadow: isCurrent ? '0 0 0 4px rgba(216,27,96,0.2)' : 'none',
+                  transition: 'all 0.3s ease'
+                }}>
+                  {isCompleted && !isCancelled && (
+                    <span style={{ fontSize: '12px', color: '#fff' }}>✓</span>
+                  )}
+                  {isCancelledStep && (
+                    <span style={{ fontSize: '12px', color: '#fff' }}>✕</span>
+                  )}
+                  {!isCompleted && !isCancelledStep && (
+                    <span style={{ fontSize: '14px', color: '#5d3a4a' }}>○</span>
+                  )}
+                </div>
+
+                <div>
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    flexWrap: 'wrap'
+                  }}>
+                    <span style={{ fontSize: '20px' }}>{step.icon}</span>
+                    <span style={{
+                      fontSize: '15px',
+                      fontWeight: isCompleted || isCancelledStep ? '600' : '400',
+                      color: isCompleted || isCancelledStep ? '#4a1a2a' : '#5d3a4a'
+                    }}>
+                      {step.label}
+                    </span>
+                    {isCurrent && !isCancelled && (
+                      <span style={{
+                        fontSize: '11px',
+                        backgroundColor: '#d81b60',
+                        color: '#fff',
+                        padding: '2px 12px',
+                        borderRadius: '12px',
+                        fontWeight: '600'
+                      }}>
+                        In Progress
+                      </span>
+                    )}
+                    {isCancelledStep && (
+                      <span style={{
+                        fontSize: '11px',
+                        backgroundColor: '#f44336',
+                        color: '#fff',
+                        padding: '2px 12px',
+                        borderRadius: '12px',
+                        fontWeight: '600'
+                      }}>
+                        Cancelled
+                      </span>
+                    )}
+                  </div>
+                  <div style={{
+                    fontSize: '12px',
+                    color: '#8a6d5a',
+                    marginTop: '2px'
+                  }}>
+                    {step.description}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -287,23 +600,23 @@ function TrackOrder() {
         gap: '20px',
         marginBottom: '25px'
       }}>
-
-        {/* Order Items */}
+        {/* Items */}
         <div style={{
           backgroundColor: '#ffffff',
           borderRadius: '16px',
-          padding: '25px',
-          border: '1px solid #fce4ec'
+          padding: '20px',
+          border: '1px solid #fce4ec',
+          boxShadow: '0 4px 20px rgba(216, 27, 96, 0.06)'
         }}>
           <h3 style={{
-            fontSize: '18px',
+            fontSize: '16px',
             color: '#4a1a2a',
             fontWeight: 'bold',
-            marginBottom: '15px'
+            marginBottom: '12px'
           }}>
             🛒 Order Items
           </h3>
-          {order.items.map((item, index) => (
+          {order.items && order.items.map((item, index) => (
             <div
               key={index}
               style={{
@@ -313,171 +626,303 @@ function TrackOrder() {
                 borderBottom: index < order.items.length - 1 ? '1px solid #fce4ec' : 'none'
               }}
             >
-              <span style={{ color: '#4a1a2a' }}>
-                {item.name} × {item.quantity}
-              </span>
-              <span style={{ fontWeight: '600', color: '#d81b60' }}>
-                Rs. {item.price.toLocaleString()}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <img
+                  src={item.image || 'https://via.placeholder.com/40x40/fdf2f5/d81b60?text=🎂'}
+                  alt={item.name}
+                  style={{
+                    width: '40px',
+                    height: '40px',
+                    borderRadius: '8px',
+                    objectFit: 'cover',
+                    border: '1px solid #fce4ec'
+                  }}
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.src = 'https://via.placeholder.com/40x40/fdf2f5/d81b60?text=🎂';
+                  }}
+                />
+                <div>
+                  <div style={{ fontSize: '14px', color: '#4a1a2a' }}>
+                    {item.name}
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#5d3a4a' }}>
+                    × {item.quantity}
+                  </div>
+                </div>
+              </div>
+              <span style={{
+                fontSize: '14px',
+                fontWeight: '600',
+                color: '#d81b60'
+              }}>
+                Rs. {(item.price * item.quantity).toLocaleString()}
               </span>
             </div>
           ))}
+
           <div style={{
             display: 'flex',
             justifyContent: 'space-between',
             padding: '12px 0',
-            marginTop: '10px',
+            marginTop: '8px',
             borderTop: '2px solid #d81b60'
           }}>
             <span style={{ fontSize: '16px', fontWeight: 'bold', color: '#4a1a2a' }}>Total</span>
             <span style={{ fontSize: '18px', fontWeight: 'bold', color: '#d81b60' }}>
-              Rs. {order.total.toLocaleString()}
+              Rs. {order.total?.toLocaleString() || 0}
             </span>
           </div>
         </div>
 
-        {/* Delivery Address */}
+        {/* Delivery Info */}
         <div style={{
           backgroundColor: '#ffffff',
           borderRadius: '16px',
-          padding: '25px',
-          border: '1px solid #fce4ec'
+          padding: '20px',
+          border: '1px solid #fce4ec',
+          boxShadow: '0 4px 20px rgba(216, 27, 96, 0.06)'
         }}>
           <h3 style={{
-            fontSize: '18px',
+            fontSize: '16px',
             color: '#4a1a2a',
             fontWeight: 'bold',
-            marginBottom: '15px'
+            marginBottom: '12px'
           }}>
-            📍 Delivery Address
+            📍 Delivery Information
           </h3>
-          <div style={{
-            padding: '15px',
-            backgroundColor: '#fdf2f5',
-            borderRadius: '12px'
-          }}>
-            <p style={{ color: '#4a1a2a', lineHeight: '1.6' }}>
-              {order.deliveryAddress}
-            </p>
-          </div>
 
-          <div style={{
-            marginTop: '15px',
-            padding: '12px',
-            backgroundColor: '#fce4ec',
-            borderRadius: '12px'
-          }}>
+          <div style={{ marginBottom: '10px' }}>
+            <div style={{ fontSize: '12px', color: '#5d3a4a' }}>Address</div>
             <div style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center'
+              fontSize: '14px',
+              color: '#4a1a2a',
+              fontWeight: '500',
+              backgroundColor: '#fdf2f5',
+              padding: '8px 12px',
+              borderRadius: '8px',
+              border: '1px solid #fce4ec'
             }}>
-              <span style={{ color: '#4a1a2a', fontSize: '14px' }}>
-                📞 Contact Support
-              </span>
-              <button
-                onClick={() => alert('📞 Calling support...')}
-                style={{
-                  padding: '6px 16px',
-                  backgroundColor: '#d81b60',
-                  color: '#fff',
-                  border: 'none',
-                  borderRadius: '20px',
-                  fontSize: '13px',
-                  cursor: 'pointer'
-                }}
-              >
-                Call Now
-              </button>
+              {typeof order.deliveryAddress === 'object' 
+                ? `${order.deliveryAddress.street || ''}, ${order.deliveryAddress.city || ''}` 
+                : order.deliveryAddress || '123 Street, Lahore, Pakistan'}
             </div>
           </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+            <div style={{ fontSize: '12px', color: '#5d3a4a' }}>Payment Method</div>
+            <div style={{ fontSize: '14px', color: '#4a1a2a', fontWeight: '500' }}>
+              {order.paymentMethod || 'Cash on Delivery'}
+            </div>
+          </div>
+
+          {order.estimatedDelivery && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+              <div style={{ fontSize: '12px', color: '#5d3a4a' }}>Estimated Delivery</div>
+              <div style={{ fontSize: '14px', color: '#4a1a2a', fontWeight: '500' }}>
+                {formatDate(order.estimatedDelivery)}
+              </div>
+            </div>
+          )}
+
+          {order.specialInstructions && (
+            <div style={{
+              marginTop: '10px',
+              padding: '10px',
+              backgroundColor: '#fdf2f5',
+              borderRadius: '8px',
+              border: '1px solid #fce4ec'
+            }}>
+              <div style={{ fontSize: '12px', color: '#5d3a4a' }}>📝 Special Instructions</div>
+              <div style={{ fontSize: '13px', color: '#4a1a2a' }}>
+                {order.specialInstructions}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* ===== HELP SECTION ===== */}
+      {/* ===== SUPPORT SECTION ===== */}
       <div style={{
         backgroundColor: '#ffffff',
         borderRadius: '16px',
         padding: '25px',
         border: '1px solid #fce4ec',
-        textAlign: 'center'
+        marginBottom: '25px',
+        boxShadow: '0 4px 20px rgba(216, 27, 96, 0.06)'
       }}>
         <h3 style={{
-          fontSize: '18px',
+          fontSize: '16px',
           color: '#4a1a2a',
           fontWeight: 'bold',
-          marginBottom: '10px'
-        }}>
-          ❓ Need Help?
-        </h3>
-        <p style={{
-          color: '#5d3a4a',
-          fontSize: '14px',
           marginBottom: '15px'
         }}>
-          Having trouble with your order? We're here to help!
+          💬 Need Help?
+        </h3>
+        <p style={{
+          fontSize: '14px',
+          color: '#5d3a4a',
+          marginBottom: '15px'
+        }}>
+          Our team is here to assist you with any questions about your order.
         </p>
+
         <div style={{
-          display: 'flex',
-          gap: '15px',
-          justifyContent: 'center',
-          flexWrap: 'wrap'
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+          gap: '12px'
         }}>
           <button
-            onClick={() => alert('💬 Chat with support')}
+            onClick={() => handleSupport('chat')}
             style={{
-              padding: '10px 25px',
-              backgroundColor: '#fdf2f5',
-              color: '#4a1a2a',
-              border: '1px solid #fce4ec',
-              borderRadius: '25px',
+              padding: '12px',
+              backgroundColor: '#4CAF50',
+              color: '#fff',
+              border: 'none',
+              borderRadius: '12px',
               fontSize: '14px',
-              fontWeight: '500',
-              cursor: 'pointer'
+              fontWeight: '600',
+              cursor: 'pointer',
+              transition: 'all 0.3s ease',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px'
+            }}
+            onMouseEnter={(e) => {
+              e.target.style.backgroundColor = '#388E3C';
+              e.target.style.transform = 'scale(1.02)';
+            }}
+            onMouseLeave={(e) => {
+              e.target.style.backgroundColor = '#4CAF50';
+              e.target.style.transform = 'scale(1)';
             }}
           >
             💬 Live Chat
           </button>
+
           <button
-            onClick={() => alert('📧 Email support')}
+            onClick={() => handleSupport('call')}
             style={{
-              padding: '10px 25px',
-              backgroundColor: '#fdf2f5',
-              color: '#4a1a2a',
-              border: '1px solid #fce4ec',
-              borderRadius: '25px',
+              padding: '12px',
+              backgroundColor: '#2196F3',
+              color: '#fff',
+              border: 'none',
+              borderRadius: '12px',
               fontSize: '14px',
-              fontWeight: '500',
-              cursor: 'pointer'
+              fontWeight: '600',
+              cursor: 'pointer',
+              transition: 'all 0.3s ease',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px'
+            }}
+            onMouseEnter={(e) => {
+              e.target.style.backgroundColor = '#1976D2';
+              e.target.style.transform = 'scale(1.02)';
+            }}
+            onMouseLeave={(e) => {
+              e.target.style.backgroundColor = '#2196F3';
+              e.target.style.transform = 'scale(1)';
+            }}
+          >
+            📞 Call Us
+          </button>
+
+          <button
+            onClick={() => handleSupport('email')}
+            style={{
+              padding: '12px',
+              backgroundColor: '#FF9800',
+              color: '#fff',
+              border: 'none',
+              borderRadius: '12px',
+              fontSize: '14px',
+              fontWeight: '600',
+              cursor: 'pointer',
+              transition: 'all 0.3s ease',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px'
+            }}
+            onMouseEnter={(e) => {
+              e.target.style.backgroundColor = '#F57C00';
+              e.target.style.transform = 'scale(1.02)';
+            }}
+            onMouseLeave={(e) => {
+              e.target.style.backgroundColor = '#FF9800';
+              e.target.style.transform = 'scale(1)';
             }}
           >
             📧 Email Us
           </button>
+
           <button
-            onClick={() => alert('📞 Call support')}
+            onClick={() => navigate('/contact')}
             style={{
-              padding: '10px 25px',
-              backgroundColor: '#d81b60',
+              padding: '12px',
+              backgroundColor: '#1a1a2e',
               color: '#fff',
               border: 'none',
-              borderRadius: '25px',
+              borderRadius: '12px',
               fontSize: '14px',
-              fontWeight: '500',
-              cursor: 'pointer'
+              fontWeight: '600',
+              cursor: 'pointer',
+              transition: 'all 0.3s ease',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px'
+            }}
+            onMouseEnter={(e) => {
+              e.target.style.backgroundColor = '#16213e';
+              e.target.style.transform = 'scale(1.02)';
+            }}
+            onMouseLeave={(e) => {
+              e.target.style.backgroundColor = '#1a1a2e';
+              e.target.style.transform = 'scale(1)';
             }}
           >
-            📞 Call Now
+            📍 Visit Us
           </button>
         </div>
       </div>
 
-      {/* ===== ANIMATION ===== */}
-      <style>{`
-        @keyframes pulse {
-          0% { opacity: 1; transform: scale(1); }
-          50% { opacity: 0.4; transform: scale(1.1); }
-          100% { opacity: 1; transform: scale(1); }
-        }
-      `}</style>
+      {/* ===== TRUST BADGES ===== */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
+        gap: '15px',
+        padding: '20px',
+        backgroundColor: '#ffffff',
+        borderRadius: '16px',
+        border: '1px solid #fce4ec',
+        textAlign: 'center',
+        boxShadow: '0 4px 20px rgba(216, 27, 96, 0.06)'
+      }}>
+        <div>
+          <div style={{ fontSize: '24px' }}>🛡️</div>
+          <div style={{ fontSize: '12px', fontWeight: '600', color: '#4a1a2a' }}>Secure</div>
+          <div style={{ fontSize: '10px', color: '#5d3a4a' }}>Protected order</div>
+        </div>
+        <div>
+          <div style={{ fontSize: '24px' }}>🚚</div>
+          <div style={{ fontSize: '12px', fontWeight: '600', color: '#4a1a2a' }}>Tracked</div>
+          <div style={{ fontSize: '10px', color: '#5d3a4a' }}>Live updates</div>
+        </div>
+        <div>
+          <div style={{ fontSize: '24px' }}>💎</div>
+          <div style={{ fontSize: '12px', fontWeight: '600', color: '#4a1a2a' }}>Quality</div>
+          <div style={{ fontSize: '10px', color: '#5d3a4a' }}>Guaranteed</div>
+        </div>
+        <div>
+          <div style={{ fontSize: '24px' }}>🕐</div>
+          <div style={{ fontSize: '12px', fontWeight: '600', color: '#4a1a2a' }}>Support</div>
+          <div style={{ fontSize: '10px', color: '#5d3a4a' }}>24/7 available</div>
+        </div>
+      </div>
 
     </div>
   );

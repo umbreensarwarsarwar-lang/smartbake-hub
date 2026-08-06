@@ -1,92 +1,176 @@
-import { useState } from 'react';
+// frontend/src/pages/Customize.jsx
+
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
+import API from '../services/api';
 
 function Customize() {
   const navigate = useNavigate();
   const { addToCart } = useCart();
 
-  // State for all customization options
+  // ===== STATE =====
   const [size, setSize] = useState('2lb');
   const [flavor, setFlavor] = useState('Chocolate');
-  const [color, setColor] = useState('#ff6b6b');
+  const [color, setColor] = useState('#d81b60');
   const [toppings, setToppings] = useState([]);
   const [message, setMessage] = useState('');
   const [candles, setCandles] = useState(0);
   const [coupon, setCoupon] = useState('');
   const [discount, setDiscount] = useState(0);
+  const [showFavorites, setShowFavorites] = useState(false);
+  const [favorites, setFavorites] = useState([]);
+  const [loading, setLoading] = useState(false);
 
-  // Available options
-  const flavors = ['Chocolate', 'Vanilla', 'Strawberry', 'Red Velvet', 'Pineapple', 'Blueberry'];
+  // ===== AVAILABLE OPTIONS =====
+  const flavors = ['Chocolate', 'Vanilla', 'Strawberry', 'Red Velvet', 'Pineapple', 'Blueberry', 'Mango', 'Caramel'];
   const toppingsList = [
     { name: 'Sprinkles', icon: '🌈', price: 50 },
     { name: 'Nuts', icon: '🥜', price: 100 },
     { name: 'Cherries', icon: '🍒', price: 150 },
     { name: 'Chocolate Chips', icon: '🍫', price: 100 },
     { name: 'Roses', icon: '🌹', price: 200 },
-    { name: 'Candies', icon: '🍬', price: 50 }
+    { name: 'Candies', icon: '🍬', price: 50 },
+    { name: 'Gold Leaf', icon: '✨', price: 300 },
+    { name: 'Pearls', icon: '💎', price: 250 }
   ];
 
-  // Price data
-  const sizePrices = {
-    '1lb': 1000,
-    '2lb': 1500,
-    '3lb': 2000
+  // ===== PRICE DATA =====
+  const sizePrices = { '1lb': 1000, '2lb': 1500, '3lb': 2000 };
+  const sizeLabels = { '1lb': 'Small (6")', '2lb': 'Medium (8")', '3lb': 'Large (10")' };
+  const sizeServings = { '1lb': '4-6 people', '2lb': '8-10 people', '3lb': '12-15 people' };
+
+  // ===== COLOR PRESETS =====
+  const colorPresets = [
+    '#d81b60', '#e91e63', '#f06292', '#FF6B6B', '#FF8A80',
+    '#FFD700', '#FFB74D', '#FF9800', '#4CAF50', '#66BB6A',
+    '#2196F3', '#42A5F5', '#7B1FA2', '#9C27B0', '#CE93D8',
+    '#ffffff', '#f5f5f5', '#e0e0e0', '#1a1a2e', '#4a1a2a'
+  ];
+
+  // ===== PRESET DESIGNS =====
+  const presetDesigns = [
+    { name: 'Classic Romance', flavor: 'Red Velvet', color: '#d81b60', toppings: ['Roses', 'Pearls'], message: 'Love You ❤️' },
+    { name: 'Golden Luxury', flavor: 'Chocolate', color: '#FFD700', toppings: ['Gold Leaf', 'Chocolate Chips'], message: 'You Are Gold ✨' },
+    { name: 'Berry Fresh', flavor: 'Strawberry', color: '#FF6B6B', toppings: ['Cherries', 'Sprinkles'], message: 'Fresh & Fruity 🍓' },
+    { name: 'Chocolate Dream', flavor: 'Chocolate', color: '#4a1a2a', toppings: ['Chocolate Chips', 'Nuts'], message: 'Chocolate Heaven 🍫' },
+    { name: 'Elegant White', flavor: 'Vanilla', color: '#ffffff', toppings: ['Pearls', 'Roses'], message: 'Pure Elegance 🤍' }
+  ];
+
+  // ===== ✅ FLAVOR IMAGE MAP =====
+  const getFlavorImage = (flavor) => {
+    const flavorImages = {
+      'Chocolate': '/images/cakes/birthday-chocolate.jpg',
+      'Vanilla': '/images/cakes/birthday-vanilla.jpg',
+      'Strawberry': '/images/cakes/birthday-strawberry.jpg',
+      'Red Velvet': '/images/cakes/anniversary-velvet.jpg',
+      'Pineapple': '/images/cakes/pineapple-cake.jpg',
+      'Blueberry': '/images/cakes/blueberry-cake.jpg',
+      'Mango': '/images/cakes/birthday-mango.jpg',
+      'Caramel': '/images/cakes/birthday-caramel.jpg'
+    };
+    return flavorImages[flavor] || '/images/cakes/birthday-chocolate.jpg';
   };
 
-  const sizeDimensions = {
-    '1lb': { width: '120px', height: '60px', tier2: '100px' },
-    '2lb': { width: '160px', height: '75px', tier2: '130px' },
-    '3lb': { width: '200px', height: '90px', tier2: '160px' }
+  // ===== LOAD FAVORITES =====
+  useEffect(() => {
+    const savedFavorites = localStorage.getItem('customizeFavorites');
+    if (savedFavorites) {
+      try {
+        setFavorites(JSON.parse(savedFavorites));
+      } catch (e) {
+        setFavorites([]);
+      }
+    }
+  }, []);
+
+  // ===== SAVE FAVORITE =====
+  const saveFavorite = () => {
+    const favorite = { 
+      id: Date.now(), 
+      size: size,
+      flavor: flavor,
+      color: color,
+      toppings: [...toppings],
+      message: message,
+      candles: candles,
+      date: new Date().toISOString()
+    };
+    const updatedFavorites = [...favorites, favorite];
+    setFavorites(updatedFavorites);
+    localStorage.setItem('customizeFavorites', JSON.stringify(updatedFavorites));
+    alert('⭐ Design saved to favorites!');
   };
 
-  const sizeLabels = {
-    '1lb': 'Small (6")',
-    '2lb': 'Medium (8")',
-    '3lb': 'Large (10")'
+  // ===== LOAD FAVORITE =====
+  const loadFavorite = (fav) => {
+    setSize(fav.size);
+    setFlavor(fav.flavor);
+    setColor(fav.color);
+    setToppings([...fav.toppings]);
+    setMessage(fav.message);
+    setCandles(fav.candles);
+    setShowFavorites(false);
   };
 
-  // Toggle topping
-  const toggleTopping = (toppingName) => {
+  // ===== DELETE FAVORITE =====
+  const deleteFavorite = (id) => {
+    const updatedFavorites = favorites.filter(function(f) { return f.id !== id; });
+    setFavorites(updatedFavorites);
+    localStorage.setItem('customizeFavorites', JSON.stringify(updatedFavorites));
+  };
+
+  // ===== TOGGLE TOPPING =====
+  const toggleTopping = function(toppingName) {
     if (toppings.includes(toppingName)) {
-      setToppings(toppings.filter(t => t !== toppingName));
+      setToppings(toppings.filter(function(t) { return t !== toppingName; }));
     } else {
       setToppings([...toppings, toppingName]);
     }
   };
 
-  // Calculate total price
-  const calculateSubtotal = () => {
-    let total = sizePrices[size];
-    toppings.forEach(t => {
-      const topping = toppingsList.find(tl => tl.name === t);
+  // ===== CALCULATE PRICE =====
+  const calculateSubtotal = function() {
+    var total = sizePrices[size];
+    toppings.forEach(function(t) {
+      var topping = toppingsList.find(function(tl) { return tl.name === t; });
       if (topping) total += topping.price;
     });
     total += candles * 20;
     return total;
   };
 
-  const subtotal = calculateSubtotal();
-  const deliveryFee = subtotal > 0 ? 150 : 0;
-  const total = subtotal + deliveryFee - discount;
+  var subtotal = calculateSubtotal();
+  var deliveryFee = subtotal > 0 ? 150 : 0;
+  var total = subtotal + deliveryFee - discount;
 
-  // Apply coupon
-  const applyCoupon = () => {
-    if (coupon === 'BAKE10') {
-      setDiscount(subtotal * 0.1);
-      alert('🎉 Coupon applied! 10% discount!');
-    } else if (coupon === 'FREESHIP') {
-      alert('🎉 Free shipping applied!');
+  // ===== APPLY COUPON =====
+  const applyCoupon = function() {
+    var coupons = {
+      'BAKE10': { discount: 0.1, message: '🎉 10% discount applied!' },
+      'BAKE20': { discount: 0.2, message: '🎉 20% discount applied!' },
+      'FREESHIP': { discount: 0, message: '🎉 Free shipping applied!', freeShip: true },
+      'WELCOME': { discount: 0.15, message: '🎉 15% welcome discount!' }
+    };
+    
+    var couponCode = coupon.toUpperCase();
+    if (coupons[couponCode]) {
+      if (coupons[couponCode].freeShip) {
+        alert('🎉 Free shipping applied!');
+      } else {
+        setDiscount(subtotal * coupons[couponCode].discount);
+        alert(coupons[couponCode].message);
+      }
     } else {
-      alert('❌ Invalid coupon code');
+      alert('❌ Invalid coupon code. Try: BAKE10, BAKE20, FREESHIP, WELCOME');
     }
   };
 
-  // Reset all customizations
-  const resetAll = () => {
+  // ===== RESET ALL =====
+  const resetAll = function() {
     setSize('2lb');
     setFlavor('Chocolate');
-    setColor('#ff6b6b');
+    setColor('#d81b60');
     setToppings([]);
     setMessage('');
     setCandles(0);
@@ -94,34 +178,152 @@ function Customize() {
     setDiscount(0);
   };
 
-  // Handle add to cart
-  const handleAddToCart = () => {
-    const cake = {
-      id: Date.now(),
-      name: `${flavor} Cake (${size})`,
-      price: total,
-      image: '/images/cakes/birthday-chocolate.jpg'
-    };
+  // ===== APPLY PRESET =====
+  const applyPreset = function(preset) {
+    setFlavor(preset.flavor);
+    setColor(preset.color);
+    setToppings([...preset.toppings]);
+    setMessage(preset.message);
+  };
 
-    const customization = {
-      size: size,
-      flavor: flavor,
-      color: color,
-      toppings: toppings,
-      message: message,
-      candles: candles
-    };
+  // ===== ✅ FIXED: HANDLE ADD TO CART =====
+  const handleAddToCart = async function() {
+    // Check if user is logged in
+    const token = localStorage.getItem('token');
+    if (!token) {
+      alert('🔐 Please login first to add items to cart!');
+      navigate('/login');
+      return;
+    }
 
-    addToCart(cake, customization);
-    alert(`🎉 "${cake.name}" added to cart!\n\n` +
-      `Size: ${size}\n` +
-      `Flavor: ${flavor}\n` +
-      `Toppings: ${toppings.join(', ') || 'None'}\n` +
-      `Message: ${message || 'No message'}\n` +
-      `Candles: ${candles}\n` +
-      `Total: Rs. ${total}`
-    );
-    navigate('/cart');
+    // Validate customization
+    if (!size || !flavor) {
+      alert('⚠️ Please select both size and flavor!');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      // ✅ Get image based on flavor
+      const flavorImage = getFlavorImage(flavor);
+      
+      // ✅ Create custom cake item with ALL details including image
+      const customItem = {
+        _id: 'custom_' + Date.now(),
+        id: 'custom_' + Date.now(),
+        name: `${flavor} Cake (${size})`,
+        price: total,
+        quantity: 1,
+        image: flavorImage,
+        // ✅ IMPORTANT: Use 'customization' (singular) NOT 'customizations'
+        customization: {
+          size: size || 'Not selected',
+          flavor: flavor || 'Not selected',
+          color: color || '#d81b60',
+          toppings: toppings.length > 0 ? [...toppings] : ['No toppings'],
+          message: message || 'No message',
+          candles: candles || 0,
+          image: flavorImage
+        }
+      };
+
+      console.log('🛒 Adding custom cake to cart:', JSON.stringify(customItem, null, 2));
+
+      // ✅ Add to cart using context
+      const result = await addToCart(customItem, 1);
+      
+      if (result && result.success) {
+        alert('🎉 Custom cake added to cart!');
+        navigate('/cart');
+      } else {
+        // ✅ Fallback: Add to cart directly
+        await addToCart(customItem, 1);
+        alert('🎉 Custom cake added to cart!');
+        navigate('/cart');
+      }
+    } catch (error) {
+      console.error('❌ Error adding custom cake to cart:', error);
+      
+      // ✅ Emergency fallback: Save to localStorage directly
+      const flavorImage = getFlavorImage(flavor);
+      const customItem = {
+        _id: 'custom_' + Date.now(),
+        id: 'custom_' + Date.now(),
+        name: `${flavor} Cake (${size})`,
+        price: total,
+        quantity: 1,
+        image: flavorImage,
+        customization: {
+          size: size || 'Not selected',
+          flavor: flavor || 'Not selected',
+          color: color || '#d81b60',
+          toppings: toppings.length > 0 ? [...toppings] : ['No toppings'],
+          message: message || 'No message',
+          candles: candles || 0,
+          image: flavorImage
+        }
+      };
+      
+      // ✅ Try direct API call
+      try {
+        await API.post('/cart/add', {
+          productId: customItem.id,
+          quantity: 1,
+          customizations: customItem.customization
+        });
+        alert('🎉 Custom cake added to cart!');
+        navigate('/cart');
+      } catch (err) {
+        // ✅ Final fallback: Local storage
+        addToCartLocal(customItem);
+        alert('🎉 Custom cake added to cart (saved locally)!');
+        navigate('/cart');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ===== ✅ FIXED: LOCAL STORAGE FALLBACK =====
+  const addToCartLocal = (item) => {
+    try {
+      const savedCart = JSON.parse(localStorage.getItem('cart') || '[]');
+      
+      // ✅ Check if item already exists
+      const existingIndex = savedCart.findIndex(i => i.id === item.id);
+      
+      if (existingIndex !== -1) {
+        savedCart[existingIndex].quantity += 1;
+        // ✅ Update customization if needed
+        if (item.customization) {
+          savedCart[existingIndex].customization = item.customization;
+        }
+      } else {
+        savedCart.push({
+          _id: item.id,
+          id: item.id,
+          name: item.name,
+          price: item.price,
+          quantity: item.quantity || 1,
+          image: item.image,
+          customization: item.customization || {
+            size: 'Not selected',
+            flavor: 'Not selected',
+            color: '#d81b60',
+            toppings: [],
+            message: '',
+            candles: 0,
+            image: item.image
+          }
+        });
+      }
+      
+      localStorage.setItem('cart', JSON.stringify(savedCart));
+      console.log('✅ Added to cart locally:', savedCart);
+    } catch (error) {
+      console.error('❌ Error adding to cart locally:', error);
+    }
   };
 
   return (
@@ -134,21 +336,244 @@ function Customize() {
     }}>
 
       {/* ===== HEADER ===== */}
-      <div style={{ textAlign: 'center', marginBottom: '30px' }}>
+      <div style={{ 
+        textAlign: 'center', 
+        marginBottom: '30px',
+        padding: '30px 20px',
+        background: 'linear-gradient(135deg, #d81b60 0%, #ad1457 100%)',
+        borderRadius: '20px',
+        position: 'relative',
+        overflow: 'hidden'
+      }}>
+        <div style={{
+          position: 'absolute',
+          top: '-50px',
+          right: '-50px',
+          fontSize: '150px',
+          opacity: 0.08
+        }}>🎨</div>
+        <div style={{
+          position: 'absolute',
+          bottom: '-30px',
+          left: '-30px',
+          fontSize: '120px',
+          opacity: 0.08
+        }}>🎂</div>
+        
         <h1 style={{
           fontSize: '38px',
-          color: '#4a1a2a',
+          color: '#ffffff',
           marginBottom: '5px',
-          fontWeight: 'bold'
+          fontWeight: 'bold',
+          position: 'relative',
+          zIndex: 1
         }}>
           🎨 Design Your Dream Cake
         </h1>
         <p style={{
-          color: '#5d3a4a',
-          fontSize: '16px'
+          color: 'rgba(255,255,255,0.9)',
+          fontSize: '16px',
+          position: 'relative',
+          zIndex: 1
         }}>
           Customize every detail and watch your dream cake come to life!
         </p>
+      </div>
+
+      {/* ===== QUICK ACTION BUTTONS ===== */}
+      <div style={{
+        display: 'flex',
+        gap: '10px',
+        flexWrap: 'wrap',
+        marginBottom: '20px',
+        justifyContent: 'center'
+      }}>
+        <button
+          onClick={function() { setShowFavorites(!showFavorites); }}
+          style={{
+            padding: '8px 20px',
+            backgroundColor: showFavorites ? '#d81b60' : '#ffffff',
+            color: showFavorites ? '#ffffff' : '#4a1a2a',
+            border: showFavorites ? 'none' : '1px solid #fce4ec',
+            borderRadius: '20px',
+            fontSize: '14px',
+            cursor: 'pointer',
+            transition: 'all 0.3s ease'
+          }}
+        >
+          ⭐ Favorites ({favorites.length})
+        </button>
+        <button
+          onClick={saveFavorite}
+          style={{
+            padding: '8px 20px',
+            backgroundColor: '#ffffff',
+            color: '#d81b60',
+            border: '1px solid #d81b60',
+            borderRadius: '20px',
+            fontSize: '14px',
+            cursor: 'pointer',
+            transition: 'all 0.3s ease'
+          }}
+          onMouseEnter={function(e) {
+            e.target.style.backgroundColor = '#d81b60';
+            e.target.style.color = '#fff';
+          }}
+          onMouseLeave={function(e) {
+            e.target.style.backgroundColor = '#ffffff';
+            e.target.style.color = '#d81b60';
+          }}
+        >
+          💾 Save Design
+        </button>
+        <button
+          onClick={resetAll}
+          style={{
+            padding: '8px 20px',
+            backgroundColor: 'transparent',
+            color: '#5d3a4a',
+            border: '1px solid #fce4ec',
+            borderRadius: '20px',
+            fontSize: '14px',
+            cursor: 'pointer'
+          }}
+        >
+          🔄 Reset
+        </button>
+      </div>
+
+      {/* ===== FAVORITES MODAL ===== */}
+      {showFavorites && (
+        <div style={{
+          backgroundColor: '#ffffff',
+          padding: '20px',
+          borderRadius: '16px',
+          border: '1px solid #fce4ec',
+          marginBottom: '20px',
+          boxShadow: '0 4px 20px rgba(0,0,0,0.08)'
+        }}>
+          <div style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: '10px'
+          }}>
+            <h3 style={{ fontSize: '18px', color: '#4a1a2a', fontWeight: 'bold' }}>⭐ Saved Designs</h3>
+            <button
+              onClick={function() { setShowFavorites(false); }}
+              style={{ background: 'none', border: 'none', fontSize: '20px', cursor: 'pointer', color: '#5d3a4a' }}
+            >
+              ✕
+            </button>
+          </div>
+          {favorites.length === 0 ? (
+            <p style={{ color: '#5d3a4a', textAlign: 'center', padding: '20px' }}>
+              No saved designs yet. Create and save your favorite cake designs!
+            </p>
+          ) : (
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+              gap: '10px'
+            }}>
+              {favorites.map(function(fav) {
+                return (
+                  <div key={fav.id} style={{
+                    backgroundColor: '#fdf2f5',
+                    padding: '12px',
+                    borderRadius: '12px',
+                    border: '1px solid #fce4ec',
+                    cursor: 'pointer',
+                    transition: 'all 0.3s ease'
+                  }}
+                  onMouseEnter={function(e) { e.currentTarget.style.transform = 'translateY(-3px)'; }}
+                  onMouseLeave={function(e) { e.currentTarget.style.transform = 'translateY(0)'; }}
+                  >
+                    <div style={{
+                      width: '100%',
+                      height: '30px',
+                      backgroundColor: fav.color,
+                      borderRadius: '6px',
+                      marginBottom: '6px'
+                    }} />
+                    <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#4a1a2a' }}>
+                      {fav.flavor} Cake
+                    </div>
+                    <div style={{ fontSize: '11px', color: '#5d3a4a' }}>
+                      {fav.size} • {fav.toppings.length} toppings • {fav.candles} candles
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
+                      <button
+                        onClick={function() { loadFavorite(fav); }}
+                        style={{
+                          padding: '3px 12px',
+                          backgroundColor: '#d81b60',
+                          color: '#fff',
+                          border: 'none',
+                          borderRadius: '10px',
+                          fontSize: '11px',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Load
+                      </button>
+                      <button
+                        onClick={function() { deleteFavorite(fav.id); }}
+                        style={{
+                          padding: '3px 12px',
+                          backgroundColor: 'transparent',
+                          color: '#f44336',
+                          border: '1px solid #f44336',
+                          borderRadius: '10px',
+                          fontSize: '11px',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ===== PRESET DESIGNS ===== */}
+      <div style={{
+        display: 'flex',
+        gap: '8px',
+        flexWrap: 'wrap',
+        marginBottom: '20px',
+        justifyContent: 'center'
+      }}>
+        <span style={{ fontSize: '13px', color: '#5d3a4a', fontWeight: '600' }}>Quick Presets:</span>
+        {presetDesigns.map(function(preset, index) {
+          return (
+            <button
+              key={index}
+              onClick={function() { applyPreset(preset); }}
+              style={{
+                padding: '4px 14px',
+                backgroundColor: '#fdf2f5',
+                border: '1px solid #fce4ec',
+                borderRadius: '15px',
+                fontSize: '12px',
+                cursor: 'pointer',
+                transition: 'all 0.3s ease'
+              }}
+              onMouseEnter={function(e) {
+                e.target.style.backgroundColor = '#fce4ec';
+              }}
+              onMouseLeave={function(e) {
+                e.target.style.backgroundColor = '#fdf2f5';
+              }}
+            >
+              {preset.name}
+            </button>
+          );
+        })}
       </div>
 
       {/* ===== MAIN LAYOUT ===== */}
@@ -226,7 +651,7 @@ function Customize() {
               </span>
             </div>
 
-            {/* Cake Display - REALISTIC 3D */}
+            {/* Cake Display */}
             <div style={{
               backgroundColor: '#fdf2f5',
               borderRadius: '16px',
@@ -240,7 +665,7 @@ function Customize() {
               border: '2px dashed #fce4ec'
             }}>
 
-              {/* ===== REALISTIC 3D CAKE ===== */}
+              {/* ===== 3D CAKE ===== */}
               <div style={{
                 position: 'relative',
                 display: 'flex',
@@ -250,7 +675,7 @@ function Customize() {
                 maxWidth: '280px'
               }}>
 
-                {/* CANDLES (on top) */}
+                {/* CANDLES */}
                 {candles > 0 && (
                   <div style={{
                     display: 'flex',
@@ -260,45 +685,36 @@ function Customize() {
                     zIndex: 5,
                     flexWrap: 'wrap'
                   }}>
-                    {[...Array(Math.min(candles, 8))].map((_, i) => (
-                      <div key={i} style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center'
-                      }}>
-                        <div style={{
-                          width: '5px',
-                          height: '28px',
-                          backgroundColor: '#FFD700',
-                          borderRadius: '2px 2px 0 0',
-                          position: 'relative',
-                          boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
+                    {[...Array(Math.min(candles, 8))].map(function(_, i) {
+                      return (
+                        <div key={i} style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center'
                         }}>
                           <div style={{
-                            width: '10px',
-                            height: '10px',
-                            backgroundColor: '#FF6B00',
-                            borderRadius: '50%',
-                            position: 'absolute',
-                            top: '-6px',
-                            left: '-2.5px',
-                            animation: 'flicker 0.8s infinite alternate',
-                            boxShadow: '0 0 15px rgba(255,107,0,0.3)'
-                          }} />
-                          <div style={{
-                            width: '18px',
-                            height: '18px',
-                            backgroundColor: 'rgba(255,107,0,0.08)',
-                            borderRadius: '50%',
-                            position: 'absolute',
-                            top: '-10px',
-                            left: '-6.5px',
-                            filter: 'blur(8px)',
-                            animation: 'flicker 1s infinite alternate'
-                          }} />
+                            width: '5px',
+                            height: '28px',
+                            backgroundColor: '#FFD700',
+                            borderRadius: '2px 2px 0 0',
+                            position: 'relative',
+                            boxShadow: '0 2px 8px rgba(0,0,0,0.1)'
+                          }}>
+                            <div style={{
+                              width: '10px',
+                              height: '10px',
+                              backgroundColor: '#FF6B00',
+                              borderRadius: '50%',
+                              position: 'absolute',
+                              top: '-6px',
+                              left: '-2.5px',
+                              animation: 'flicker 0.8s infinite alternate',
+                              boxShadow: '0 0 15px rgba(255,107,0,0.3)'
+                            }} />
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                     {candles > 8 && (
                       <span style={{
                         fontSize: '12px',
@@ -312,7 +728,7 @@ function Customize() {
                   </div>
                 )}
 
-                {/* ===== TOP TIER ===== */}
+                {/* TOP TIER */}
                 <div style={{
                   width: size === '1lb' ? '110px' : size === '2lb' ? '150px' : '190px',
                   height: size === '1lb' ? '55px' : size === '2lb' ? '70px' : '85px',
@@ -327,72 +743,21 @@ function Customize() {
                   alignItems: 'center',
                   justifyContent: 'center'
                 }}>
-                  {/* Frosting drip - top tier */}
-                  <div style={{
-                    position: 'absolute',
-                    bottom: '-5px',
-                    left: '10%',
-                    width: '80%',
-                    height: '10px',
-                    backgroundColor: color,
-                    borderRadius: '50%',
-                    border: '2px solid rgba(212, 163, 115, 0.15)',
-                    filter: 'blur(1px)'
-                  }} />
-
-                  {/* Frosting drips hanging down */}
-                  <div style={{
-                    position: 'absolute',
-                    bottom: '-8px',
-                    left: '15%',
-                    width: '8px',
-                    height: '14px',
-                    backgroundColor: color,
-                    borderRadius: '0 0 50% 50%',
-                    opacity: 0.7
-                  }} />
-                  <div style={{
-                    position: 'absolute',
-                    bottom: '-8px',
-                    right: '20%',
-                    width: '6px',
-                    height: '10px',
-                    backgroundColor: color,
-                    borderRadius: '0 0 50% 50%',
-                    opacity: 0.6
-                  }} />
-                  <div style={{
-                    position: 'absolute',
-                    bottom: '-8px',
-                    left: '35%',
-                    width: '5px',
-                    height: '12px',
-                    backgroundColor: color,
-                    borderRadius: '0 0 50% 50%',
-                    opacity: 0.5
-                  }} />
-
-                  {/* Message on top tier */}
                   {message && (
                     <div style={{
                       color: '#ffffff',
                       fontSize: size === '1lb' ? '11px' : size === '2lb' ? '14px' : '18px',
                       fontWeight: 'bold',
-                      textShadow: '0 2px 8px rgba(0,0,0,0.3), 0 0 30px rgba(0,0,0,0.1)',
+                      textShadow: '0 2px 8px rgba(0,0,0,0.3)',
                       textAlign: 'center',
                       padding: '6px',
                       maxWidth: '85%',
                       wordWrap: 'break-word',
-                      zIndex: 4,
-                      fontFamily: "'Georgia', serif",
-                      letterSpacing: '0.5px',
-                      lineHeight: '1.2'
+                      zIndex: 4
                     }}>
                       {message}
                     </div>
                   )}
-
-                  {/* Toppings on top tier */}
                   {toppings.length > 0 && (
                     <div style={{
                       position: 'absolute',
@@ -403,38 +768,25 @@ function Customize() {
                       justifyContent: 'center',
                       zIndex: 5
                     }}>
-                      {toppings.slice(0, 5).map((t, i) => {
-                        const topping = toppingsList.find(tl => tl.name === t);
+                      {toppings.slice(0, 5).map(function(t, i) {
+                        var topping = toppingsList.find(function(tl) { return tl.name === t; });
                         return (
                           <span key={i} style={{
                             fontSize: size === '1lb' ? '12px' : '15px',
                             backgroundColor: 'rgba(255,255,255,0.9)',
                             padding: '1px 6px',
-                            borderRadius: '10px',
-                            border: '1px solid rgba(212,163,115,0.2)',
-                            boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
-                            transform: `rotate(${Math.random() * 20 - 10}deg)`
+                            borderRadius: '10px'
                           }}>
-                            {topping.icon}
+                            {topping ? topping.icon : '🍬'}
                           </span>
                         );
                       })}
-                      {toppings.length > 5 && (
-                        <span style={{
-                          fontSize: '11px',
-                          backgroundColor: 'rgba(255,255,255,0.9)',
-                          padding: '1px 6px',
-                          borderRadius: '10px',
-                          border: '1px solid rgba(212,163,115,0.2)'
-                        }}>
-                          +{toppings.length - 5}
-                        </span>
-                      )}
+                      {toppings.length > 5 && <span>+{toppings.length - 5}</span>}
                     </div>
                   )}
                 </div>
 
-                {/* ===== BOTTOM TIER ===== */}
+                {/* BOTTOM TIER */}
                 <div style={{
                   width: size === '1lb' ? '130px' : size === '2lb' ? '180px' : '230px',
                   height: size === '1lb' ? '45px' : size === '2lb' ? '60px' : '75px',
@@ -448,32 +800,6 @@ function Customize() {
                   boxShadow: '0 8px 35px rgba(0,0,0,0.12), inset 0 -20px 40px rgba(0,0,0,0.05)',
                   transition: 'all 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)'
                 }}>
-                  {/* Frosting drip - bottom tier */}
-                  <div style={{
-                    position: 'absolute',
-                    top: '-6px',
-                    left: '5%',
-                    width: '90%',
-                    height: '12px',
-                    backgroundColor: color,
-                    borderRadius: '50%',
-                    border: '2px solid rgba(212, 163, 115, 0.1)',
-                    filter: 'blur(1px)'
-                  }} />
-
-                  {/* Decorative border - bottom tier */}
-                  <div style={{
-                    position: 'absolute',
-                    bottom: '12px',
-                    left: '10%',
-                    width: '80%',
-                    height: '3px',
-                    backgroundColor: 'rgba(255,255,255,0.12)',
-                    borderRadius: '50%',
-                    filter: 'blur(2px)'
-                  }} />
-
-                  {/* Shadow base */}
                   <div style={{
                     position: 'absolute',
                     bottom: '-12px',
@@ -484,29 +810,9 @@ function Customize() {
                     borderRadius: '50%',
                     filter: 'blur(8px)'
                   }} />
-
-                  {/* Decorative dots */}
-                  <div style={{
-                    position: 'absolute',
-                    bottom: '18px',
-                    left: '15%',
-                    width: '70%',
-                    display: 'flex',
-                    justifyContent: 'space-around',
-                    opacity: 0.2
-                  }}>
-                    {[...Array(6)].map((_, i) => (
-                      <div key={i} style={{
-                        width: '4px',
-                        height: '4px',
-                        backgroundColor: 'rgba(255,255,255,0.6)',
-                        borderRadius: '50%'
-                      }} />
-                    ))}
-                  </div>
                 </div>
 
-                {/* ===== PLATE ===== */}
+                {/* PLATE */}
                 <div style={{
                   width: size === '1lb' ? '150px' : size === '2lb' ? '210px' : '260px',
                   height: '6px',
@@ -517,7 +823,7 @@ function Customize() {
                 }} />
               </div>
 
-              {/* Size & Flavor Label */}
+              {/* Labels */}
               <div style={{
                 marginTop: '20px',
                 fontSize: '14px',
@@ -553,9 +859,16 @@ function Customize() {
                     🍬 {toppings.length} toppings
                   </span>
                 )}
+                <span style={{
+                  backgroundColor: '#ffffff',
+                  padding: '4px 14px',
+                  borderRadius: '20px',
+                  border: '1px solid #fce4ec'
+                }}>
+                  👥 {sizeServings[size]}
+                </span>
               </div>
 
-              {/* Offer Banner Inside Preview */}
               <div style={{
                 marginTop: '15px',
                 padding: '8px 15px',
@@ -566,7 +879,7 @@ function Customize() {
                 width: '100%',
                 textAlign: 'center'
               }}>
-                🎁 Add more joy! Get a surprise gift on orders above Rs. 3,000
+                🎁 Get a surprise gift on orders above Rs. 3,000
               </div>
             </div>
           </div>
@@ -579,34 +892,38 @@ function Customize() {
             marginBottom: '15px',
             border: '1px solid #fce4ec'
           }}>
-            <h3 style={{ fontSize: '16px', color: '#4a1a2a', marginBottom: '12px' }}>1. Size &amp; Shape</h3>
+            <h3 style={{ fontSize: '16px', color: '#4a1a2a', marginBottom: '12px' }}>
+              📏 1. Size & Servings
+            </h3>
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-              {['1lb', '2lb', '3lb'].map(s => (
-                <button
-                  key={s}
-                  onClick={() => setSize(s)}
-                  style={{
-                    padding: '10px 20px',
-                    backgroundColor: size === s ? '#d81b60' : '#fdf2f5',
-                    color: size === s ? '#fff' : '#4a1a2a',
-                    border: size === s ? 'none' : '1px solid #fce4ec',
-                    borderRadius: '10px',
-                    cursor: 'pointer',
-                    fontWeight: size === s ? '600' : '500',
-                    transition: 'all 0.3s ease',
-                    flex: 1
-                  }}
-                >
-                  {s === '1lb' ? '🌱' : s === '2lb' ? '🌿' : '🌳'} {s}
-                  <br />
-                  <span style={{
-                    fontSize: '12px',
-                    color: size === s ? '#fce4ec' : '#8a6d5a'
-                  }}>
-                    Rs. {sizePrices[s]}
-                  </span>
-                </button>
-              ))}
+              {['1lb', '2lb', '3lb'].map(function(s) {
+                return (
+                  <button
+                    key={s}
+                    onClick={function() { setSize(s); }}
+                    style={{
+                      padding: '10px 20px',
+                      backgroundColor: size === s ? '#d81b60' : '#fdf2f5',
+                      color: size === s ? '#fff' : '#4a1a2a',
+                      border: size === s ? 'none' : '1px solid #fce4ec',
+                      borderRadius: '10px',
+                      cursor: 'pointer',
+                      fontWeight: size === s ? '600' : '500',
+                      transition: 'all 0.3s ease',
+                      flex: 1
+                    }}
+                  >
+                    {s === '1lb' ? '🌱' : s === '2lb' ? '🌿' : '🌳'} {s}
+                    <br />
+                    <span style={{
+                      fontSize: '11px',
+                      color: size === s ? '#fce4ec' : '#8a6d5a'
+                    }}>
+                      Rs. {sizePrices[s]} • {sizeServings[s]}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -623,10 +940,10 @@ function Customize() {
               borderRadius: '16px',
               border: '1px solid #fce4ec'
             }}>
-              <h3 style={{ fontSize: '16px', color: '#4a1a2a', marginBottom: '12px' }}>2. Flavor</h3>
+              <h3 style={{ fontSize: '16px', color: '#4a1a2a', marginBottom: '12px' }}>🧁 2. Flavor</h3>
               <select
                 value={flavor}
-                onChange={(e) => setFlavor(e.target.value)}
+                onChange={function(e) { setFlavor(e.target.value); }}
                 style={{
                   width: '100%',
                   padding: '12px',
@@ -639,9 +956,9 @@ function Customize() {
                   outline: 'none'
                 }}
               >
-                {flavors.map(f => (
-                  <option key={f} value={f}>{f}</option>
-                ))}
+                {flavors.map(function(f) {
+                  return <option key={f} value={f}>{f}</option>;
+                })}
               </select>
             </div>
 
@@ -651,22 +968,46 @@ function Customize() {
               borderRadius: '16px',
               border: '1px solid #fce4ec'
             }}>
-              <h3 style={{ fontSize: '16px', color: '#4a1a2a', marginBottom: '12px' }}>3. Cream Color</h3>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
+              <h3 style={{ fontSize: '16px', color: '#4a1a2a', marginBottom: '12px' }}>🎨 3. Cream Color</h3>
+              <div style={{ marginBottom: '8px' }}>
                 <input
                   type="color"
                   value={color}
-                  onChange={(e) => setColor(e.target.value)}
+                  onChange={function(e) { setColor(e.target.value); }}
                   style={{
-                    width: '50px',
+                    width: '100%',
                     height: '45px',
-                    padding: '0',
+                    padding: '2px',
                     border: '1px solid #fce4ec',
                     borderRadius: '10px',
-                    cursor: 'pointer'
+                    cursor: 'pointer',
+                    backgroundColor: color
                   }}
                 />
-                <span style={{ color: '#5d3a4a', fontSize: '13px' }}>Click to change</span>
+              </div>
+              <div style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '4px',
+                justifyContent: 'center'
+              }}>
+                {colorPresets.slice(0, 10).map(function(c) {
+                  return (
+                    <button
+                      key={c}
+                      onClick={function() { setColor(c); }}
+                      style={{
+                        width: '24px',
+                        height: '24px',
+                        borderRadius: '50%',
+                        backgroundColor: c,
+                        border: color === c ? '2px solid #d81b60' : '1px solid #fce4ec',
+                        cursor: 'pointer',
+                        boxShadow: color === c ? '0 0 10px rgba(216,27,96,0.3)' : 'none'
+                      }}
+                    />
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -679,28 +1020,37 @@ function Customize() {
             marginBottom: '15px',
             border: '1px solid #fce4ec'
           }}>
-            <h3 style={{ fontSize: '16px', color: '#4a1a2a', marginBottom: '12px' }}>4. Toppings</h3>
+            <h3 style={{ fontSize: '16px', color: '#4a1a2a', marginBottom: '12px' }}>
+              🍬 4. Toppings
+            </h3>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-              {toppingsList.map(t => (
-                <button
-                  key={t.name}
-                  onClick={() => toggleTopping(t.name)}
-                  style={{
-                    padding: '8px 16px',
-                    backgroundColor: toppings.includes(t.name) ? '#d81b60' : '#fdf2f5',
-                    color: toppings.includes(t.name) ? '#fff' : '#4a1a2a',
-                    border: toppings.includes(t.name) ? 'none' : '1px solid #fce4ec',
-                    borderRadius: '20px',
-                    cursor: 'pointer',
-                    fontWeight: toppings.includes(t.name) ? '600' : '500',
-                    transition: 'all 0.3s ease',
-                    fontSize: '13px'
-                  }}
-                >
-                  {t.icon} {t.name} +Rs.{t.price}
-                </button>
-              ))}
+              {toppingsList.map(function(t) {
+                return (
+                  <button
+                    key={t.name}
+                    onClick={function() { toggleTopping(t.name); }}
+                    style={{
+                      padding: '8px 16px',
+                      backgroundColor: toppings.includes(t.name) ? '#d81b60' : '#fdf2f5',
+                      color: toppings.includes(t.name) ? '#fff' : '#4a1a2a',
+                      border: toppings.includes(t.name) ? 'none' : '1px solid #fce4ec',
+                      borderRadius: '20px',
+                      cursor: 'pointer',
+                      fontWeight: toppings.includes(t.name) ? '600' : '500',
+                      transition: 'all 0.3s ease',
+                      fontSize: '13px'
+                    }}
+                  >
+                    {t.icon} {t.name} +Rs.{t.price}
+                  </button>
+                );
+              })}
             </div>
+            {toppings.length > 0 && (
+              <div style={{ marginTop: '8px', fontSize: '13px', color: '#5d3a4a' }}>
+                Selected: {toppings.join(', ')}
+              </div>
+            )}
           </div>
 
           {/* ===== MESSAGE & CANDLES ===== */}
@@ -716,12 +1066,12 @@ function Customize() {
               borderRadius: '16px',
               border: '1px solid #fce4ec'
             }}>
-              <h3 style={{ fontSize: '16px', color: '#4a1a2a', marginBottom: '12px' }}>5. Message</h3>
+              <h3 style={{ fontSize: '16px', color: '#4a1a2a', marginBottom: '12px' }}>💬 5. Message</h3>
               <input
                 type="text"
                 value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                placeholder="Happy Birthday!"
+                onChange={function(e) { setMessage(e.target.value); }}
+                placeholder="Write your message..."
                 maxLength="30"
                 style={{
                   width: '100%',
@@ -745,10 +1095,10 @@ function Customize() {
               borderRadius: '16px',
               border: '1px solid #fce4ec'
             }}>
-              <h3 style={{ fontSize: '16px', color: '#4a1a2a', marginBottom: '12px' }}>6. Candles</h3>
+              <h3 style={{ fontSize: '16px', color: '#4a1a2a', marginBottom: '12px' }}>🕯️ 6. Candles</h3>
               <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
                 <button
-                  onClick={() => setCandles(Math.max(0, candles - 1))}
+                  onClick={function() { setCandles(Math.max(0, candles - 1)); }}
                   style={{
                     padding: '6px 16px',
                     backgroundColor: '#fdf2f5',
@@ -766,7 +1116,7 @@ function Customize() {
                   {candles}
                 </span>
                 <button
-                  onClick={() => setCandles(Math.min(10, candles + 1))}
+                  onClick={function() { setCandles(Math.min(10, candles + 1)); }}
                   style={{
                     padding: '6px 16px',
                     backgroundColor: '#d81b60',
@@ -787,7 +1137,7 @@ function Customize() {
 
           {/* ===== BACK TO CAKES ===== */}
           <button
-            onClick={() => navigate('/all-cakes')}
+            onClick={function() { navigate('/all-cakes'); }}
             style={{
               backgroundColor: 'transparent',
               color: '#d81b60',
@@ -801,11 +1151,11 @@ function Customize() {
               width: '100%',
               marginBottom: '15px'
             }}
-            onMouseEnter={(e) => {
+            onMouseEnter={function(e) {
               e.target.style.backgroundColor = '#d81b60';
               e.target.style.color = '#fff';
             }}
-            onMouseLeave={(e) => {
+            onMouseLeave={function(e) {
               e.target.style.backgroundColor = 'transparent';
               e.target.style.color = '#d81b60';
             }}
@@ -816,29 +1166,22 @@ function Customize() {
           {/* ===== ADD TO CART ===== */}
           <button
             onClick={handleAddToCart}
+            disabled={loading}
             style={{
               width: '100%',
               padding: '16px',
-              backgroundColor: '#d81b60',
+              backgroundColor: loading ? '#cccccc' : '#d81b60',
               color: '#fff',
               border: 'none',
               borderRadius: '12px',
               fontSize: '18px',
               fontWeight: 'bold',
-              cursor: 'pointer',
+              cursor: loading ? 'not-allowed' : 'pointer',
               transition: 'all 0.3s ease',
-              boxShadow: '0 4px 20px rgba(216, 27, 96, 0.25)'
-            }}
-            onMouseEnter={(e) => {
-              e.target.style.backgroundColor = '#ad1457';
-              e.target.style.transform = 'scale(1.02)';
-            }}
-            onMouseLeave={(e) => {
-              e.target.style.backgroundColor = '#d81b60';
-              e.target.style.transform = 'scale(1)';
+              boxShadow: loading ? 'none' : '0 4px 20px rgba(216, 27, 96, 0.25)'
             }}
           >
-            🛒 Add to Cart
+            {loading ? '⏳ Processing...' : '🛒 Add to Cart'}
           </button>
         </div>
 
@@ -850,7 +1193,7 @@ function Customize() {
           border: '1px solid #fce4ec',
           position: 'sticky',
           top: '100px',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.04)'
+          boxShadow: '0 4px 20px rgba(216, 27, 96, 0.06)'
         }}>
           <h3 style={{
             fontSize: '18px',
@@ -891,7 +1234,7 @@ function Customize() {
               {flavor} Cake
             </div>
             <div style={{ fontSize: '12px', color: '#5d3a4a' }}>
-              {sizeLabels[size]}
+              {sizeLabels[size]} • {sizeServings[size]}
             </div>
           </div>
 
@@ -932,15 +1275,21 @@ function Customize() {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0' }}>
               <span style={{ color: '#5d3a4a' }}>Delivery</span>
-              <span style={{ fontWeight: 'bold', color: '#4a1a2a' }}>{deliveryFee > 0 ? `Rs. ${deliveryFee}` : 'Free'}</span>
+              <span style={{ fontWeight: 'bold', color: '#4a1a2a' }}>{deliveryFee > 0 ? 'Rs. ' + deliveryFee : 'Free'}</span>
             </div>
+            {discount > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', color: '#4CAF50' }}>
+                <span>Discount</span>
+                <span style={{ fontWeight: 'bold' }}>-Rs. {discount}</span>
+              </div>
+            )}
 
             {/* Coupon */}
             <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
               <input
                 type="text"
                 value={coupon}
-                onChange={(e) => setCoupon(e.target.value)}
+                onChange={function(e) { setCoupon(e.target.value); }}
                 placeholder="Coupon Code"
                 style={{
                   flex: 1,
@@ -956,8 +1305,8 @@ function Customize() {
                 onClick={applyCoupon}
                 style={{
                   padding: '10px 18px',
-                  backgroundColor: '#fce4ec',
-                  color: '#4a1a2a',
+                  backgroundColor: '#d81b60',
+                  color: '#fff',
                   border: 'none',
                   borderRadius: '10px',
                   fontWeight: '600',
@@ -983,29 +1332,22 @@ function Customize() {
 
           <button
             onClick={handleAddToCart}
+            disabled={loading}
             style={{
               width: '100%',
               padding: '14px',
-              backgroundColor: '#d81b60',
+              backgroundColor: loading ? '#cccccc' : '#d81b60',
               color: '#fff',
               border: 'none',
               borderRadius: '12px',
               fontSize: '16px',
               fontWeight: 'bold',
-              cursor: 'pointer',
+              cursor: loading ? 'not-allowed' : 'pointer',
               transition: 'all 0.3s ease',
               marginTop: '15px'
             }}
-            onMouseEnter={(e) => {
-              e.target.style.backgroundColor = '#ad1457';
-              e.target.style.transform = 'scale(1.02)';
-            }}
-            onMouseLeave={(e) => {
-              e.target.style.backgroundColor = '#d81b60';
-              e.target.style.transform = 'scale(1)';
-            }}
           >
-            🛒 Add to Cart
+            {loading ? '⏳ Processing...' : '🛒 Add to Cart'}
           </button>
 
           <button
@@ -1023,10 +1365,10 @@ function Customize() {
               transition: 'all 0.3s ease',
               marginTop: '10px'
             }}
-            onMouseEnter={(e) => {
+            onMouseEnter={function(e) {
               e.target.style.backgroundColor = '#fdf2f5';
             }}
-            onMouseLeave={(e) => {
+            onMouseLeave={function(e) {
               e.target.style.backgroundColor = 'transparent';
             }}
           >
@@ -1037,28 +1379,36 @@ function Customize() {
 
       {/* ===== TRUST BADGES ===== */}
       <div style={{
-        display: 'flex',
-        justifyContent: 'center',
-        gap: '30px',
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+        gap: '15px',
         marginTop: '30px',
-        flexWrap: 'wrap',
-        padding: '15px',
+        padding: '20px',
         backgroundColor: '#ffffff',
-        borderRadius: '12px',
-        border: '1px solid #fce4ec'
+        borderRadius: '16px',
+        border: '1px solid #fce4ec',
+        textAlign: 'center'
       }}>
-        <span style={{ fontSize: '13px', color: '#5d3a4a', display: 'flex', alignItems: 'center', gap: '5px' }}>
-          🚚 On-time Delivery
-        </span>
-        <span style={{ fontSize: '13px', color: '#5d3a4a', display: 'flex', alignItems: 'center', gap: '5px' }}>
-          🔒 Secure Payments
-        </span>
-        <span style={{ fontSize: '13px', color: '#5d3a4a', display: 'flex', alignItems: 'center', gap: '5px' }}>
-          ⭐ Best Quality
-        </span>
-        <span style={{ fontSize: '13px', color: '#5d3a4a', display: 'flex', alignItems: 'center', gap: '5px' }}>
-          🕐 24/7 Support
-        </span>
+        <div>
+          <div style={{ fontSize: '28px' }}>🚚</div>
+          <div style={{ fontSize: '13px', fontWeight: '600', color: '#4a1a2a' }}>Same Day Delivery</div>
+          <div style={{ fontSize: '11px', color: '#5d3a4a' }}>Order before 4 PM</div>
+        </div>
+        <div>
+          <div style={{ fontSize: '28px' }}>🔒</div>
+          <div style={{ fontSize: '13px', fontWeight: '600', color: '#4a1a2a' }}>Secure Payments</div>
+          <div style={{ fontSize: '11px', color: '#5d3a4a' }}>100% Safe & Secure</div>
+        </div>
+        <div>
+          <div style={{ fontSize: '28px' }}>⭐</div>
+          <div style={{ fontSize: '13px', fontWeight: '600', color: '#4a1a2a' }}>Best Quality</div>
+          <div style={{ fontSize: '11px', color: '#5d3a4a' }}>Premium Ingredients</div>
+        </div>
+        <div>
+          <div style={{ fontSize: '28px' }}>🕐</div>
+          <div style={{ fontSize: '13px', fontWeight: '600', color: '#4a1a2a' }}>24/7 Support</div>
+          <div style={{ fontSize: '11px', color: '#5d3a4a' }}>We're here for you</div>
+        </div>
       </div>
 
       {/* ===== ANIMATION ===== */}
