@@ -20,11 +20,11 @@ const productSchema = new mongoose.Schema({
     required: [true, 'Price is required'],
     min: [0, 'Price cannot be negative']
   },
-  // ✅ FIX: Changed from String to ObjectId reference
+  // ✅ FIX: Changed from ObjectId to String (simple for FYP)
   category: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'Category',
-    required: [true, 'Category is required']
+    type: String,
+    required: [true, 'Category is required'],
+    trim: true
   },
   // ✅ Keep categoryName for display purposes
   categoryName: {
@@ -36,8 +36,7 @@ const productSchema = new mongoose.Schema({
     default: '/images/cakes/placeholder.jpg'
   },
   images: [{
-    type: String,
-    default: []
+    type: String
   }],
   stock: {
     type: Number,
@@ -93,7 +92,7 @@ const productSchema = new mongoose.Schema({
   },
   preparationTime: {
     type: Number,
-    default: 30 // minutes
+    default: 30
   },
   calories: {
     type: Number,
@@ -159,7 +158,7 @@ productSchema.virtual('ratingStars').get(function() {
 // STATIC METHODS
 // ============================================
 
-// Get all categories (returns category objects with counts)
+// ✅ UPDATED: Get categories (now returns string categories)
 productSchema.statics.getCategories = async function() {
   return this.aggregate([
     { $match: { isActive: true } },
@@ -167,34 +166,24 @@ productSchema.statics.getCategories = async function() {
       _id: '$category',
       count: { $sum: 1 }
     }},
-    { $lookup: {
-      from: 'categories',
-      localField: '_id',
-      foreignField: '_id',
-      as: 'categoryInfo'
-    }},
-    { $unwind: {
-      path: '$categoryInfo',
-      preserveNullAndEmptyArrays: true
-    }}
+    { $sort: { _id: 1 } }
   ]);
 };
 
-// Get products by category with limit
-productSchema.statics.getByCategory = async function(categoryId, limit = 10) {
+// ✅ UPDATED: Get products by category (now string based)
+productSchema.statics.getByCategory = async function(categoryName, limit = 10) {
   return this.find({ 
-    category: categoryId, 
+    category: categoryName, 
     isActive: true 
   })
   .limit(limit)
-  .sort({ sales: -1 })
-  .populate('category', 'name slug');
+  .sort({ sales: -1 });
 };
 
 // Get products by category name (for backwards compatibility)
 productSchema.statics.getByCategoryName = async function(categoryName, limit = 10) {
   return this.find({ 
-    categoryName: categoryName, 
+    category: categoryName, 
     isActive: true 
   })
   .limit(limit)
@@ -205,24 +194,21 @@ productSchema.statics.getByCategoryName = async function(categoryName, limit = 1
 productSchema.statics.getFeatured = async function(limit = 8) {
   return this.find({ featured: true, isActive: true })
     .limit(limit)
-    .sort({ sales: -1 })
-    .populate('category', 'name slug');
+    .sort({ sales: -1 });
 };
 
 // Get new arrivals
 productSchema.statics.getNewArrivals = async function(limit = 8) {
   return this.find({ isActive: true })
     .sort({ createdAt: -1 })
-    .limit(limit)
-    .populate('category', 'name slug');
+    .limit(limit);
 };
 
 // Get best sellers
 productSchema.statics.getBestSellers = async function(limit = 8) {
   return this.find({ isActive: true })
     .sort({ sales: -1 })
-    .limit(limit)
-    .populate('category', 'name slug');
+    .limit(limit);
 };
 
 // Search products
@@ -234,8 +220,7 @@ productSchema.statics.searchProducts = async function(query) {
     },
     { score: { $meta: 'textScore' } }
   )
-  .sort({ score: { $meta: 'textScore' } })
-  .populate('category', 'name slug');
+  .sort({ score: { $meta: 'textScore' } });
 };
 
 // Update rating when review is added/updated
@@ -263,12 +248,10 @@ productSchema.statics.updateRating = async function(productId) {
 // INSTANCE METHODS
 // ============================================
 
-// Check if product is in stock
 productSchema.methods.isInStock = function(quantity = 1) {
   return this.stock >= quantity;
 };
 
-// Reduce stock when order is placed
 productSchema.methods.reduceStock = async function(quantity = 1) {
   if (!this.isInStock(quantity)) {
     throw new Error(`Not enough stock. Available: ${this.stock}`);
@@ -278,7 +261,6 @@ productSchema.methods.reduceStock = async function(quantity = 1) {
   return this.save();
 };
 
-// Increase stock when order is cancelled
 productSchema.methods.increaseStock = async function(quantity = 1) {
   this.stock += quantity;
   return this.save();
@@ -287,8 +269,6 @@ productSchema.methods.increaseStock = async function(quantity = 1) {
 // ============================================
 // PRE/MIDDLEWARE
 // ============================================
-
-// Ensure price and stock are numbers before saving
 productSchema.pre('save', function(next) {
   if (this.price) this.price = Number(this.price);
   if (this.stock) this.stock = Number(this.stock);
@@ -297,10 +277,8 @@ productSchema.pre('save', function(next) {
 });
 
 // ============================================
-// MODEL CREATION (WITH OVERWRITE CHECK)
+// MODEL CREATION
 // ============================================
-
-// ✅ FIX: Check if model already exists before creating
 let Product;
 try {
   Product = mongoose.model('Product');

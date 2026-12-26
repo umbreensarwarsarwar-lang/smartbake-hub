@@ -1,3 +1,5 @@
+// backend/models/Order.js
+
 const mongoose = require('mongoose');
 
 // ============================================
@@ -61,12 +63,10 @@ const orderSchema = new mongoose.Schema({
     default: ''
   },
   
-  // ✅ Alias for customer (for frontend compatibility) - Using userId instead
+  // ✅ Alias for customer (for frontend compatibility)
   userId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    // ✅ FIX: Don't use alias if it conflicts
-    // alias: 'customer'  // ← REMOVED THIS
+    ref: 'User'
   },
   
   // Order Items
@@ -123,16 +123,28 @@ const orderSchema = new mongoose.Schema({
     default: null
   },
   
-  // Payment Information
+  // ============================================
+  // ✅ PAYMENT INFORMATION (UPDATED WITH STRIPE)
+  // ============================================
   paymentMethod: {
     type: String,
-    enum: ['easypaisa', 'jazzcash', 'bankTransfer', 'creditCard', 'cashOnDelivery'],
+    enum: ['easypaisa', 'jazzcash', 'bankTransfer', 'creditCard', 'cashOnDelivery', 'stripe'],
     default: 'cashOnDelivery'
   },
   paymentStatus: {
     type: String,
     enum: ['pending', 'paid', 'failed', 'refunded'],
     default: 'pending'
+  },
+  
+  // ✅ STRIPE FIELDS (ADD THESE)
+  stripePaymentId: {
+    type: String,
+    default: ''
+  },
+  stripeSessionId: {
+    type: String,
+    default: ''
   },
   
   // Custom Orders
@@ -175,6 +187,16 @@ const orderSchema = new mongoose.Schema({
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
     default: null
+  },
+  
+  // Delivery Date & Time (Optional)
+  deliveryDate: {
+    type: String,
+    default: ''
+  },
+  deliveryTime: {
+    type: String,
+    default: 'ASAP'
   }
 
 }, {
@@ -208,7 +230,6 @@ orderSchema.pre('save', async function(next) {
 // ============================================
 // VIRTUAL: Get order summary
 // ============================================
-// ✅ FIX: Renamed to avoid conflict with "customer" field
 orderSchema.virtual('customerSummary').get(function() {
   return {
     id: this.customer,
@@ -313,6 +334,38 @@ orderSchema.methods.cancel = async function(reason = 'Cancelled by customer') {
   this.cancellationReason = reason;
   this.paymentStatus = 'refunded';
   return this.save();
+};
+
+// ============================================
+// INSTANCE METHOD: Check if payment is Stripe
+// ============================================
+orderSchema.methods.isStripePayment = function() {
+  return this.paymentMethod === 'stripe';
+};
+
+// ============================================
+// INSTANCE METHOD: Check if payment is completed
+// ============================================
+orderSchema.methods.isPaid = function() {
+  return this.paymentStatus === 'paid';
+};
+
+// ============================================
+// STATIC METHOD: Get orders by payment status
+// ============================================
+orderSchema.statics.getByPaymentStatus = async function(status) {
+  return this.find({ paymentStatus: status })
+    .sort({ createdAt: -1 });
+};
+
+// ============================================
+// STATIC METHOD: Get Stripe orders
+// ============================================
+orderSchema.statics.getStripeOrders = async function() {
+  return this.find({ 
+    paymentMethod: 'stripe',
+    stripePaymentId: { $ne: '' }
+  }).sort({ createdAt: -1 });
 };
 
 // Create the model

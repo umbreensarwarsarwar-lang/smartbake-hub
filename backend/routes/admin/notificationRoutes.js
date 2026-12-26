@@ -2,14 +2,14 @@ const express = require('express');
 const router = express.Router();
 const Notification = require('../../models/Notification');
 const User = require('../../models/User');
-const { auth, isAdmin } = require('../../middleware/auth');
+const { protect, authorize } = require('../../middleware/auth');
 
 console.log('✅ Notification routes loaded successfully!');
 
 // ============================================
-// GET ALL NOTIFICATIONS
+// GET ALL NOTIFICATIONS (Admin + Staff)
 // ============================================
-router.get('/', auth, isAdmin, async (req, res) => {
+router.get('/', protect, authorize('admin', 'staff'), async (req, res) => {
   try {
     console.log('📡 GET /api/admin/notifications called');
     const notifications = await Notification.find()
@@ -24,9 +24,9 @@ router.get('/', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// GET SINGLE NOTIFICATION
+// GET SINGLE NOTIFICATION (Admin + Staff)
 // ============================================
-router.get('/:id', auth, isAdmin, async (req, res) => {
+router.get('/:id', protect, authorize('admin', 'staff'), async (req, res) => {
   try {
     const notification = await Notification.findById(req.params.id)
       .populate('sentByUser', 'name email');
@@ -41,9 +41,9 @@ router.get('/:id', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// CREATE NOTIFICATION (Send)
+// CREATE NOTIFICATION (Admin Only)
 // ============================================
-router.post('/', auth, isAdmin, async (req, res) => {
+router.post('/', protect, authorize('admin'), async (req, res) => {
   try {
     console.log('📡 POST /api/admin/notifications called');
     const { type, title, message, recipients, recipientsList, link, priority, image, scheduleDate } = req.body;
@@ -57,7 +57,6 @@ router.post('/', auth, isAdmin, async (req, res) => {
       return res.status(400).json({ message: 'Invalid notification type' });
     }
 
-    // Determine recipient count
     let recipientCount = 0;
     let recipientArray = [];
     
@@ -116,9 +115,9 @@ router.post('/', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// UPDATE NOTIFICATION
+// UPDATE NOTIFICATION (Admin Only)
 // ============================================
-router.put('/:id', auth, isAdmin, async (req, res) => {
+router.put('/:id', protect, authorize('admin'), async (req, res) => {
   try {
     console.log(`📡 PUT /api/admin/notifications/${req.params.id}`);
     const { title, message, type, status, priority, link, image, expiresAt } = req.body;
@@ -147,9 +146,9 @@ router.put('/:id', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// DELETE NOTIFICATION
+// DELETE NOTIFICATION (Admin Only)
 // ============================================
-router.delete('/:id', auth, isAdmin, async (req, res) => {
+router.delete('/:id', protect, authorize('admin'), async (req, res) => {
   try {
     console.log(`🗑️ DELETE /api/admin/notifications/${req.params.id}`);
     
@@ -168,9 +167,9 @@ router.delete('/:id', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// GET NOTIFICATION STATS
+// GET NOTIFICATION STATS (Admin + Staff)
 // ============================================
-router.get('/stats/summary', auth, isAdmin, async (req, res) => {
+router.get('/stats/summary', protect, authorize('admin', 'staff'), async (req, res) => {
   try {
     const totalSent = await Notification.countDocuments({ status: 'sent' });
     const totalScheduled = await Notification.countDocuments({ status: 'scheduled' });
@@ -202,12 +201,10 @@ router.get('/stats/summary', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// GET NOTIFICATION TEMPLATES
+// GET NOTIFICATION TEMPLATES (Admin Only)
 // ============================================
-router.get('/templates', auth, isAdmin, async (req, res) => {
+router.get('/templates', protect, authorize('admin'), async (req, res) => {
   try {
-    // In production, fetch from database
-    // For now, return default templates
     const templates = [
       {
         id: 1,
@@ -236,9 +233,9 @@ router.get('/templates', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// MARK NOTIFICATION AS READ
+// MARK NOTIFICATION AS READ (Admin + Staff)
 // ============================================
-router.put('/:id/read', auth, async (req, res) => {
+router.put('/:id/read', protect, authorize('admin', 'staff'), async (req, res) => {
   try {
     const notification = await Notification.findById(req.params.id);
     if (!notification) {
@@ -254,6 +251,37 @@ router.put('/:id/read', auth, async (req, res) => {
     res.json({ message: 'Notification marked as read' });
   } catch (error) {
     console.error('❌ Error marking notification as read:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
+
+// ============================================
+// MARK ALL NOTIFICATIONS AS READ (Admin + Staff)
+// ============================================
+router.put('/read-all', protect, authorize('admin', 'staff'), async (req, res) => {
+  try {
+    await Notification.updateMany(
+      { readBy: { $ne: req.userId } },
+      { $addToSet: { readBy: req.userId }, $set: { isRead: true } }
+    );
+    res.json({ message: 'All notifications marked as read' });
+  } catch (error) {
+    console.error('❌ Error marking all as read:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
+
+// ============================================
+// GET UNREAD NOTIFICATIONS COUNT (Admin + Staff)
+// ============================================
+router.get('/unread/count', protect, authorize('admin', 'staff'), async (req, res) => {
+  try {
+    const count = await Notification.countDocuments({
+      readBy: { $ne: req.userId }
+    });
+    res.json({ count });
+  } catch (error) {
+    console.error('❌ Error fetching unread count:', error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 });

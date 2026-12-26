@@ -1,3 +1,5 @@
+// backend/server.js - Complete updated version with Payment Routes
+
 const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
@@ -18,7 +20,10 @@ const adminRoutes = require('./routes/adminRoutes');
 const productRoutes = require('./routes/productRoutes');
 const cartRoutes = require('./routes/cartRoutes');
 const wishlistRoutes = require('./routes/wishlistRoutes');
-const userRoutes = require('./routes/userRoutes');  // ← ADD THIS
+const userRoutes = require('./routes/userRoutes');
+
+// ===== ✅ PAYMENT ROUTE IMPORT =====
+const paymentRoutes = require('./routes/paymentRoutes');
 
 // ===== ADMIN ROUTE IMPORTS =====
 const adminOrderRoutes = require('./routes/admin/orderRoutes');
@@ -39,13 +44,19 @@ const adminPaymentRoutes = require('./routes/admin/paymentRoutes');
 const adminLogRoutes = require('./routes/admin/logRoutes');
 const adminBackupRoutes = require('./routes/admin/backupRoutes');
 
+// ===== ✅ STATS ROUTE IMPORT =====
+const statsRoutes = require('./routes/admin/statsRoutes');
+
 // ===== ROUTE MIDDLEWARE =====
 app.use('/api/auth', authRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/cart', cartRoutes);
 app.use('/api/wishlist', wishlistRoutes);
-app.use('/api/user', userRoutes);  // ← ADD THIS
+app.use('/api/user', userRoutes);
+
+// ===== ✅ PAYMENT ROUTE =====
+app.use('/api/payments', paymentRoutes);
 
 // ===== ADMIN ROUTES =====
 app.use('/api/admin/orders', adminOrderRoutes);
@@ -66,6 +77,9 @@ app.use('/api/admin/settings', adminSettingsRoutes);
 app.use('/api/admin/payments', adminPaymentRoutes);
 app.use('/api/admin/logs', adminLogRoutes);
 app.use('/api/admin/backup', adminBackupRoutes);
+
+// ===== ✅ STATS ROUTES =====
+app.use('/api/admin', statsRoutes);
 
 // ===== TEST ROUTE =====
 app.get('/', (req, res) => {
@@ -111,13 +125,15 @@ const startServer = async () => {
             console.log(`   - Admin`);
             console.log(`   - Cart ✨ NEW`);
             console.log(`   - Wishlist ✨ NEW`);
-            console.log(`   - User ✨ NEW`);  // ← ADD THIS
+            console.log(`   - User ✨ NEW`);
+            console.log(`   - Payments ✨ NEW (Stripe Test Mode)`);
+            console.log(`   - Stats ✨ NEW`);
             console.log(`   ✅ Admin Routes:`);
             console.log(`      - Orders, Products, Categories, Customers`);
             console.log(`      - Staff, Delivery, Inventory, Coupons`);
             console.log(`      - Reviews, Occasions, Reports, AI`);
             console.log(`      - Notifications, Settings, Payments`);
-            console.log(`      - Logs, Backup`);
+            console.log(`      - Logs, Backup, Stats ✨ NEW`);
         });
     } catch (error) {
         console.error('❌ Failed to start server:', error.message);

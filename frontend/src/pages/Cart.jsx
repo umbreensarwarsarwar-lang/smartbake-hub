@@ -1,5 +1,4 @@
 // frontend/src/pages/Cart.jsx
-
 import { useCart } from '../context/CartContext';
 import { useNavigate } from 'react-router-dom';
 import API from '../services/api';
@@ -43,76 +42,112 @@ function Cart() {
   const tax = Math.round(subtotal * 0.05);
   const total = subtotal + deliveryFee + tax;
 
-  // ===== FLAVOR IMAGE MAP =====
-  const flavorImages = {
-    'Chocolate': '/images/cakes/birthday-chocolate.jpg',
-    'Vanilla': '/images/cakes/birthday-vanilla.jpg',
-    'Strawberry': '/images/cakes/birthday-strawberry.jpg',
-    'Red Velvet': '/images/cakes/anniversary-velvet.jpg',
-    'Pineapple': '/images/cakes/pineapple-cake.jpg',
-    'Blueberry': '/images/cakes/blueberry-cake.jpg',
-    'Mango': '/images/cakes/birthday-mango.jpg',
-    'Caramel': '/images/cakes/birthday-caramel.jpg',
-    'Lemon': '/images/cakes/anniversary-fruit.jpg',
-    'Carrot': '/images/cakes/birthday-caramel.jpg'
-  };
-
-  // ===== DESSERT BOX IMAGE MAP =====
-  const dessertBoxImages = {
-    'Small': '/images/cakes/box-small.jpg',
-    'Medium': '/images/cakes/box-medium.jpg',
-    'Large': '/images/cakes/box-large.jpg',
-    'Premium': '/images/cakes/box-premium.jpg'
-  };
-
-  // ===== GET CUSTOM CAKE IMAGE =====
-  const getCustomCakeImage = (customization) => {
-    if (!customization) return '/images/cakes/birthday-chocolate.jpg';
-    if (customization.image) return customization.image;
-    const flavor = customization.flavor;
-    if (flavor && flavorImages[flavor]) {
-      return flavorImages[flavor];
-    }
-    return '/images/cakes/birthday-chocolate.jpg';
-  };
-
-  // ===== GET DESSERT BOX IMAGE =====
-  const getDessertBoxImage = (item) => {
-    // If item has its own image, use it
-    if (item.image) return item.image;
-    
-    // If customization has boxImage, use it
-    if (item.customization?.boxImage) return item.customization.boxImage;
-    
-    // Get size from customization or item
-    const size = item.customization?.size || item.size || 'Medium';
-    
-    // Return image based on size
-    return dessertBoxImages[size] || '/images/cakes/box-medium.jpg';
-  };
-
-  // ===== GET PRODUCT IMAGE =====
+  // ===== 🔥 FIXED: GET PRODUCT IMAGE =====
   const getProductImage = (item) => {
-    if (!item) return 'https://via.placeholder.com/120x120/fdf2f5/d81b60?text=🎂';
+    if (!item) return '/images/cakes/birthday-chocolate.jpg';
+    
+    console.log('🖼️ Getting image for:', item.name || 'Unnamed', 'ID:', item.id || item._id);
+    
+    // ✅ If item has direct image
+    if (item.image && item.image !== '') {
+      console.log('✅ Using direct image:', item.image);
+      return item.image;
+    }
+    
+    // ✅ If item has images array
+    if (item.images && Array.isArray(item.images) && item.images.length > 0) {
+      console.log('✅ Using images array:', item.images[0]);
+      return item.images[0];
+    }
+    
+    // ✅ If item has product object with image
+    if (item.product) {
+      if (item.product.image) {
+        console.log('✅ Using product.image:', item.product.image);
+        return item.product.image;
+      }
+      if (item.product.images && Array.isArray(item.product.images) && item.product.images.length > 0) {
+        console.log('✅ Using product.images:', item.product.images[0]);
+        return item.product.images[0];
+      }
+    }
     
     // ✅ Check if it's a dessert box
-    if (item.id?.startsWith('dessertbox_') || item.id?.startsWith('premade_')) {
-      return getDessertBoxImage(item);
+    const itemId = item.id ? String(item.id) : '';
+    if (itemId.startsWith('dessertbox_') || itemId.startsWith('premade_')) {
+      const size = item.customization?.size || item.size || 'Medium';
+      const boxImages = {
+        'Small': '/images/cakes/box-small.jpg',
+        'Medium': '/images/cakes/box-medium.jpg',
+        'Large': '/images/cakes/box-large.jpg',
+        'Premium': '/images/cakes/box-premium.jpg'
+      };
+      const boxImage = boxImages[size] || '/images/cakes/box-medium.jpg';
+      console.log('✅ Dessert box image:', boxImage);
+      return boxImage;
     }
     
-    // ✅ Custom cake image
-    const customization = getCustomizationData(item);
-    if (customization) {
-      return getCustomCakeImage(customization);
+    // ✅ Check customization for custom cake image
+    if (item.customization) {
+      const custom = item.customization;
+      if (custom.image) {
+        console.log('✅ Custom image:', custom.image);
+        return custom.image;
+      }
+      
+      // Map flavor to image
+      const flavorImages = {
+        'Chocolate': '/images/cakes/birthday-chocolate.jpg',
+        'Vanilla': '/images/cakes/birthday-vanilla.jpg',
+        'Strawberry': '/images/cakes/birthday-strawberry.jpg',
+        'Red Velvet': '/images/cakes/anniversary-velvet.jpg',
+        'Pineapple': '/images/cakes/pineapple-cake.jpg',
+        'Blueberry': '/images/cakes/blueberry-cake.jpg',
+        'Mango': '/images/cakes/birthday-mango.jpg',
+        'Caramel': '/images/cakes/birthday-caramel.jpg',
+        'Lemon': '/images/cakes/anniversary-fruit.jpg',
+        'Carrot': '/images/cakes/birthday-caramel.jpg'
+      };
+      
+      if (custom.flavor && flavorImages[custom.flavor]) {
+        console.log('✅ Flavor image:', flavorImages[custom.flavor]);
+        return flavorImages[custom.flavor];
+      }
     }
     
-    // ✅ Regular product image
-    if (item.image) return item.image;
-    if (item.images && item.images.length > 0) return item.images[0];
-    if (item.product && item.product.images && item.product.images.length > 0) {
-      return item.product.images[0];
+    // ✅ Fallback - use product name to find image
+    const name = (item.name || '').toLowerCase();
+    const fallbackImages = {
+      'chocolate': '/images/cakes/birthday-chocolate.jpg',
+      'strawberry': '/images/cakes/birthday-strawberry.jpg',
+      'vanilla': '/images/cakes/birthday-vanilla.jpg',
+      'red velvet': '/images/cakes/anniversary-velvet.jpg',
+      'blueberry': '/images/cakes/blueberry-cake.jpg',
+      'mango': '/images/cakes/birthday-mango.jpg',
+      'butterscotch': '/images/cakes/birthday-caramel.jpg',
+      'caramel': '/images/cakes/birthday-caramel.jpg',
+      'rainbow': '/images/cakes/birthday-rainbow.jpg',
+      'fruit': '/images/cakes/birthday-fruit.jpg',
+      'cookie': '/images/cakes/birthday-cookies.jpg',
+      'wedding': '/images/cakes/wedding-chocolate.jpg',
+      'anniversary': '/images/cakes/anniversary-cake.png',
+      'cheesecake': '/images/cakes/blueberry-cheesecake.jpg',
+      'cupcake': '/images/cakes/chocolate-cupcake.jpg',
+      'brownie': '/images/cakes/classic-brownie.jpg',
+      'donut': '/images/cakes/chocolate-donut.jpg',
+      'pastry': '/images/cakes/chocolate-pastry.jpg',
+    };
+    
+    for (const [key, value] of Object.entries(fallbackImages)) {
+      if (name.includes(key)) {
+        console.log('✅ Fallback by name:', key, '->', value);
+        return value;
+      }
     }
-    return 'https://via.placeholder.com/120x120/fdf2f5/d81b60?text=🎂';
+    
+    // ✅ Final fallback
+    console.log('⚠️ Using default fallback image');
+    return '/images/cakes/birthday-chocolate.jpg';
   };
 
   // ===== GET PRODUCT NAME =====
@@ -168,17 +203,15 @@ function Cart() {
   // ===== CHECK IF ITEM IS DESSERT BOX =====
   const isDessertBox = (item) => {
     if (!item) return false;
-    return item.id?.startsWith('dessertbox_') || item.id?.startsWith('premade_');
+    const itemId = item.id ? String(item.id) : '';
+    return itemId.startsWith('dessertbox_') || itemId.startsWith('premade_');
   };
 
-  // ===== RENDER CUSTOM DETAILS (Custom Cakes) =====
+  // ===== RENDER CUSTOM DETAILS =====
   const renderCustomDetails = (item) => {
     const customization = getCustomizationData(item);
-    
     if (!customization) return null;
-    
     const { size, flavor, color, toppings, message, candles } = customization;
-    
     if (!size && !flavor && !toppings?.length && !message && !candles) return null;
     
     return (
@@ -263,15 +296,11 @@ function Cart() {
 
   // ===== RENDER DESSERT BOX DETAILS =====
   const renderDessertBoxDetails = (item) => {
-    // Check if it's a dessert box
     if (!isDessertBox(item)) return null;
-    
     const customization = item.customization;
     if (!customization) return null;
-    
     const { size, capacity, items, giftWrap, message, totalItems, type, description } = customization;
     
-    // If it's a pre-made box with description
     if (type === 'premade' && description) {
       return (
         <div style={{
@@ -325,7 +354,6 @@ function Cart() {
       );
     }
     
-    // Custom dessert box
     if (!items || items.length === 0) return null;
     
     return (
@@ -348,7 +376,6 @@ function Cart() {
           🎁 Dessert Box Details
         </div>
         
-        {/* Box Info */}
         <div style={{
           display: 'grid',
           gridTemplateColumns: '1fr 1fr',
@@ -362,7 +389,6 @@ function Cart() {
           <span>📦 Total Items: <strong>{totalItems || 0}</strong></span>
         </div>
         
-        {/* Items List */}
         {items && items.length > 0 && (
           <div style={{
             marginTop: '4px',
@@ -413,9 +439,12 @@ function Cart() {
 
   // ===== HANDLE UPDATE QUANTITY =====
   const handleUpdateQuantity = (item, newQuantity) => {
+    if (newQuantity < 1) return;
     const itemId = getProductId(item);
     if (itemId && typeof updateQuantity === 'function') {
+      setIsProcessing(true);
       updateQuantity(itemId, newQuantity);
+      setTimeout(() => setIsProcessing(false), 500);
     }
   };
 
@@ -424,7 +453,9 @@ function Cart() {
     const itemId = getProductId(item);
     if (itemId && typeof removeFromCart === 'function') {
       if (window.confirm('Remove this item from cart?')) {
+        setIsProcessing(true);
         removeFromCart(itemId);
+        setTimeout(() => setIsProcessing(false), 500);
       }
     }
   };
@@ -636,7 +667,7 @@ function Cart() {
                   e.currentTarget.style.boxShadow = '0 4px 20px rgba(216, 27, 96, 0.06)';
                 }}
               >
-                {/* ===== IMAGE - FIXED FOR DESSERT BOX ===== */}
+                {/* ===== IMAGE ===== */}
                 <div style={{
                   width: '120px',
                   height: '120px',
@@ -678,7 +709,6 @@ function Cart() {
                     </div>
                   )}
                   
-                  {/* ✅ Show dessert box image */}
                   <img
                     src={image}
                     alt={name}
@@ -689,18 +719,31 @@ function Cart() {
                     }}
                     onError={(e) => {
                       e.target.onerror = null;
-                      // Fallback for dessert boxes
-                      if (isBox) {
-                        const fallbackImages = {
+                      // Try to find better image based on name
+                      const nameLower = (name || '').toLowerCase();
+                      if (nameLower.includes('chocolate')) {
+                        e.target.src = '/images/cakes/birthday-chocolate.jpg';
+                      } else if (nameLower.includes('strawberry')) {
+                        e.target.src = '/images/cakes/birthday-strawberry.jpg';
+                      } else if (nameLower.includes('vanilla')) {
+                        e.target.src = '/images/cakes/birthday-vanilla.jpg';
+                      } else if (nameLower.includes('red velvet')) {
+                        e.target.src = '/images/cakes/anniversary-velvet.jpg';
+                      } else if (nameLower.includes('blueberry')) {
+                        e.target.src = '/images/cakes/blueberry-cake.jpg';
+                      } else if (nameLower.includes('mango')) {
+                        e.target.src = '/images/cakes/birthday-mango.jpg';
+                      } else if (isBox) {
+                        const size = item.customization?.size || 'Medium';
+                        const boxImages = {
                           'Small': '/images/cakes/box-small.jpg',
-                          'Medium': '/images/cakes/box-medium.jpg', 
+                          'Medium': '/images/cakes/box-medium.jpg',
                           'Large': '/images/cakes/box-large.jpg',
                           'Premium': '/images/cakes/box-premium.jpg'
                         };
-                        const size = item.customization?.size || 'Medium';
-                        e.target.src = fallbackImages[size] || '/images/cakes/box-medium.jpg';
+                        e.target.src = boxImages[size] || '/images/cakes/box-medium.jpg';
                       } else {
-                        e.target.src = 'https://via.placeholder.com/120x120/fdf2f5/d81b60?text=🎂';
+                        e.target.src = '/images/cakes/birthday-chocolate.jpg';
                       }
                     }}
                   />
@@ -769,10 +812,7 @@ function Cart() {
                     )}
                   </h3>
                   
-                  {/* RENDER CUSTOM DETAILS (Custom Cakes) */}
                   {isCustom && renderCustomDetails(item)}
-                  
-                  {/* RENDER DESSERT BOX DETAILS */}
                   {isBox && renderDessertBoxDetails(item)}
 
                   <div style={{
@@ -1139,7 +1179,6 @@ function Cart() {
               </button>
             </div>
 
-            {/* Product Image */}
             <div style={{
               width: '100%',
               height: '200px',
@@ -1158,7 +1197,7 @@ function Cart() {
                 }}
                 onError={(e) => {
                   e.target.onerror = null;
-                  e.target.src = 'https://via.placeholder.com/400x200/fdf2f5/d81b60?text=🎂';
+                  e.target.src = '/images/cakes/birthday-chocolate.jpg';
                 }}
               />
             </div>

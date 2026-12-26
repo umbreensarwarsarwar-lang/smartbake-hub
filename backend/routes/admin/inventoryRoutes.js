@@ -1,14 +1,14 @@
 const express = require('express');
 const router = express.Router();
 const Inventory = require('../../models/Inventory');
-const { auth, isAdmin } = require('../../middleware/auth');
+const { protect, authorize } = require('../../middleware/auth');
 
 console.log('✅ Inventory routes loaded successfully!');
 
 // ============================================
 // GET ALL INVENTORY ITEMS
 // ============================================
-router.get('/', auth, isAdmin, async (req, res) => {
+router.get('/', protect, authorize('admin', 'staff'), async (req, res) => {
   try {
     console.log('📡 GET /api/admin/inventory called');
     const items = await Inventory.find().sort({ createdAt: -1 });
@@ -23,7 +23,7 @@ router.get('/', auth, isAdmin, async (req, res) => {
 // ============================================
 // GET SINGLE INVENTORY ITEM
 // ============================================
-router.get('/:id', auth, isAdmin, async (req, res) => {
+router.get('/:id', protect, authorize('admin', 'staff'), async (req, res) => {
   try {
     const item = await Inventory.findById(req.params.id);
     if (!item) {
@@ -37,9 +37,9 @@ router.get('/:id', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// CREATE INVENTORY ITEM
+// CREATE INVENTORY ITEM (Admin Only)
 // ============================================
-router.post('/', auth, isAdmin, async (req, res) => {
+router.post('/', protect, authorize('admin'), async (req, res) => {
   try {
     console.log('📡 POST /api/admin/inventory called');
     const { name, category, quantity, unit, reorderLevel, supplier, cost, location } = req.body;
@@ -76,9 +76,9 @@ router.post('/', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// UPDATE INVENTORY ITEM
+// UPDATE INVENTORY ITEM (Admin Only)
 // ============================================
-router.put('/:id', auth, isAdmin, async (req, res) => {
+router.put('/:id', protect, authorize('admin'), async (req, res) => {
   try {
     console.log(`📡 PUT /api/admin/inventory/${req.params.id}`);
     const { name, category, quantity, unit, reorderLevel, supplier, cost, location } = req.body;
@@ -107,9 +107,9 @@ router.put('/:id', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// UPDATE STOCK (Add or Remove)
+// UPDATE STOCK (Add or Remove) - Staff Allowed
 // ============================================
-router.put('/:id/stock', auth, isAdmin, async (req, res) => {
+router.put('/:id/stock', protect, authorize('admin', 'staff'), async (req, res) => {
   try {
     console.log(`📡 PUT /api/admin/inventory/${req.params.id}/stock`);
     const { action, quantity } = req.body;
@@ -150,9 +150,9 @@ router.put('/:id/stock', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// GET LOW STOCK ITEMS
+// GET LOW STOCK ITEMS (Staff Allowed)
 // ============================================
-router.get('/low-stock', auth, isAdmin, async (req, res) => {
+router.get('/low-stock', protect, authorize('admin', 'staff'), async (req, res) => {
   try {
     const items = await Inventory.find({
       $expr: { $lte: ['$quantity', '$reorderLevel'] }
@@ -165,9 +165,9 @@ router.get('/low-stock', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// GET INVENTORY STATS
+// GET INVENTORY STATS (Staff Allowed)
 // ============================================
-router.get('/stats/summary', auth, isAdmin, async (req, res) => {
+router.get('/stats/summary', protect, authorize('admin', 'staff'), async (req, res) => {
   try {
     const total = await Inventory.countDocuments();
     const lowStock = await Inventory.countDocuments({
@@ -190,9 +190,9 @@ router.get('/stats/summary', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// DELETE INVENTORY ITEM
+// DELETE INVENTORY ITEM (Admin Only)
 // ============================================
-router.delete('/:id', auth, isAdmin, async (req, res) => {
+router.delete('/:id', protect, authorize('admin'), async (req, res) => {
   try {
     console.log(`🗑️ DELETE /api/admin/inventory/${req.params.id}`);
     
@@ -211,9 +211,9 @@ router.delete('/:id', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// SEARCH INVENTORY
+// SEARCH INVENTORY (Staff Allowed)
 // ============================================
-router.get('/search/:query', auth, isAdmin, async (req, res) => {
+router.get('/search/:query', protect, authorize('admin', 'staff'), async (req, res) => {
   try {
     const query = req.params.query;
     const items = await Inventory.find({

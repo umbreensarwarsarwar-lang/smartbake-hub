@@ -1,12 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const User = require('../../models/User');
-const { auth, isAdmin } = require('../../middleware/auth');
+const { protect, authorize } = require('../../middleware/auth');
 
 console.log('✅ Staff routes loaded successfully!');
 
-// ===== GET ALL STAFF (Non-Customers) =====
-router.get('/', auth, isAdmin, async (req, res) => {
+// ===== GET ALL STAFF (Admin Only) =====
+router.get('/', protect, authorize('admin'), async (req, res) => {
   try {
     console.log('📡 GET /api/admin/staff called');
     const staff = await User.find({
@@ -20,41 +20,37 @@ router.get('/', auth, isAdmin, async (req, res) => {
   }
 });
 
-// ===== CREATE STAFF =====
-router.post('/', auth, isAdmin, async (req, res) => {
+// ===== CREATE STAFF (Admin Only) =====
+router.post('/', protect, authorize('admin'), async (req, res) => {
   try {
     console.log('📡 POST /api/admin/staff called');
     console.log('📝 Request body:', req.body);
     
     const { name, email, phone, role, password, status } = req.body;
 
-    // Validate required fields
     if (!name || !email || !password || !role) {
       return res.status(400).json({ 
         message: 'Please provide name, email, password and role' 
       });
     }
 
-    // Check if email already exists
     const existingUser = await User.findOne({ email });
     if (existingUser) {
       return res.status(400).json({ message: 'Email already exists' });
     }
 
-    // Validate role
     const validRoles = ['admin', 'manager', 'baker', 'delivery', 'support', 'staff'];
     if (!validRoles.includes(role)) {
       return res.status(400).json({ message: 'Invalid role' });
     }
 
-    // Get permissions for role
     const permissions = {
       'admin': ['all'],
       'manager': ['orders', 'products', 'customers', 'reports'],
       'baker': ['products'],
       'delivery': ['orders'],
       'support': ['customers'],
-      'staff': ['orders']
+      'staff': ['orders', 'profile', 'wishlist']
     };
 
     const newStaff = new User({
@@ -81,8 +77,8 @@ router.post('/', auth, isAdmin, async (req, res) => {
   }
 });
 
-// ===== UPDATE STAFF =====
-router.put('/:id', auth, isAdmin, async (req, res) => {
+// ===== UPDATE STAFF (Admin Only) =====
+router.put('/:id', protect, authorize('admin'), async (req, res) => {
   try {
     console.log(`📡 PUT /api/admin/staff/${req.params.id}`);
     const { name, email, phone, role, status } = req.body;
@@ -110,8 +106,8 @@ router.put('/:id', auth, isAdmin, async (req, res) => {
   }
 });
 
-// ===== TOGGLE STAFF STATUS =====
-router.put('/:id/toggle-status', auth, isAdmin, async (req, res) => {
+// ===== TOGGLE STAFF STATUS (Admin Only) =====
+router.put('/:id/toggle-status', protect, authorize('admin'), async (req, res) => {
   try {
     console.log(`📡 PUT /api/admin/staff/${req.params.id}/toggle-status`);
     
@@ -136,8 +132,8 @@ router.put('/:id/toggle-status', auth, isAdmin, async (req, res) => {
   }
 });
 
-// ===== DELETE STAFF =====
-router.delete('/:id', auth, isAdmin, async (req, res) => {
+// ===== DELETE STAFF (Admin Only) =====
+router.delete('/:id', protect, authorize('admin'), async (req, res) => {
   try {
     console.log(`🗑️ DELETE /api/admin/staff/${req.params.id}`);
     
@@ -159,8 +155,8 @@ router.delete('/:id', auth, isAdmin, async (req, res) => {
   }
 });
 
-// ===== GET STAFF STATS =====
-router.get('/stats/summary', auth, isAdmin, async (req, res) => {
+// ===== GET STAFF STATS (Admin Only) =====
+router.get('/stats/summary', protect, authorize('admin'), async (req, res) => {
   try {
     const total = await User.countDocuments({
       role: { $in: ['admin', 'manager', 'baker', 'delivery', 'support', 'staff'] }

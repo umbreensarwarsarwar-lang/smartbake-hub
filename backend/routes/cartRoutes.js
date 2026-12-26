@@ -1,11 +1,10 @@
 // backend/routes/cartRoutes.js
-
 const express = require('express');
 const router = express.Router();
 const mongoose = require('mongoose');
 const Cart = require('../models/Cart');
 const Product = require('../models/Product');
-const { auth } = require('../middleware/auth');
+const { protect } = require('../middleware/auth');
 
 console.log('✅ Cart routes loaded successfully!');
 
@@ -18,12 +17,10 @@ const isValidObjectId = (id) => {
 const findProduct = async (productId) => {
   let product = null;
   
-  // Method 1: Try as ObjectId
   if (isValidObjectId(productId)) {
     product = await Product.findById(productId);
   }
   
-  // Method 2: Try as slug or name
   if (!product) {
     product = await Product.findOne({ 
       $or: [
@@ -33,7 +30,6 @@ const findProduct = async (productId) => {
     });
   }
   
-  // Method 3: Try as numeric ID
   if (!product && !isNaN(productId)) {
     product = await Product.findOne({ productId: Number(productId) });
   }
@@ -42,30 +38,40 @@ const findProduct = async (productId) => {
 };
 
 // ============================================
-// ✅ GET CART
+// ✅ GET CART - FIXED: REMOVED POPULATE
 // ============================================
-router.get('/', auth, async (req, res) => {
+router.get('/', protect, async (req, res) => {
   try {
-    console.log('📦 Fetching cart for user:', req.userId);
+    const userId = req.user._id || req.userId;
     
-    let cart = await Cart.findOne({ user: req.userId })
-      .populate('items.product', 'name price images stock description');
+    console.log(`📦 Fetching cart for user: ${userId}`);
     
-    if (!cart) {
-      cart = await Cart.create({ 
-        user: req.userId, 
-        items: [] 
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: 'User ID is required'
       });
     }
+
+    // ✅ Remove .populate() - it's causing the error
+    let cart = await Cart.findOne({ userId: userId });
     
-    // Calculate subtotal
-    let subtotal = 0;
+    if (!cart) {
+      cart = new Cart({ 
+        userId: userId, 
+        items: [] 
+      });
+      await cart.save();
+      console.log(`✅ New cart created for user: ${userId}`);
+    }
+    
+    // ✅ Calculate total from cart items directly
+    let total = 0;
     cart.items.forEach(item => {
-      if (item.product) {
-        subtotal += item.product.price * item.quantity;
-      }
+      total += item.price * item.quantity;
     });
-    cart.subtotal = subtotal;
+    cart.total = total;
+    cart.totalItems = cart.items.reduce((sum, item) => sum + item.quantity, 0);
     await cart.save();
     
     res.json({
@@ -73,7 +79,7 @@ router.get('/', auth, async (req, res) => {
       data: {
         items: cart.items,
         totalItems: cart.totalItems || cart.items.length,
-        subtotal: cart.subtotal || 0
+        total: cart.total || 0
       }
     });
   } catch (error) {
@@ -87,20 +93,27 @@ router.get('/', auth, async (req, res) => {
 });
 
 // ============================================
-// ✅ ADD TO CART - COMPLETE FIXED VERSION
+// ✅ ADD TO CART
 // ============================================
-router.post('/add', auth, async (req, res) => {
+router.post('/add', protect, async (req, res) => {
   try {
-    const { productId, quantity = 1, customizations = {} } = req.body;
+    const userId = req.user._id || req.userId;
+    const { productId, quantity = 1, customization = {} } = req.body;
     
     console.log('📦 Add to cart request:', { 
       productId, 
       quantity, 
-      customizations, 
-      userId: req.userId 
+      customization, 
+      userId 
     });
     
-    // ✅ VALIDATE: Check if productId exists
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: 'User ID is required'
+      });
+    }
+    
     if (!productId) {
       return res.status(400).json({
         success: false,
@@ -108,15 +121,13 @@ router.post('/add', auth, async (req, res) => {
       });
     }
     
-    let cart = await Cart.findOne({ user: req.userId });
+    let cart = await Cart.findOne({ userId: userId });
     if (!cart) {
-      cart = await Cart.create({ 
-        user: req.userId, 
-        items: [] 
-      });
+      cart = new Cart({ userId: userId, items: [] });
+      await cart.save();
     }
     
-    // ✅ HANDLE CUSTOM ITEMS (dessert boxes, custom cakes)
+    // ✅ HANDLE CUSTOM ITEMS
     const isCustom = productId.toString().startsWith('custom_') || 
                      productId.toString().startsWith('dessertbox_') ||
                      productId.toString().startsWith('premade_');
@@ -124,48 +135,41 @@ router.post('/add', auth, async (req, res) => {
     if (isCustom) {
       console.log('🎨 Custom item detected:', productId);
       
-      // Check if this item already exists in cart
       const existingItem = cart.items.find(
-        item => item.product.toString() === productId.toString()
+        item => item.productId && item.productId.toString() === productId.toString()
       );
       
       if (existingItem) {
         existingItem.quantity += quantity;
       } else {
         cart.items.push({
-          product: productId,
-          quantity,
-          customizations: customizations || {}
+          productId: productId,
+          name: customization.name || 'Custom Item',
+          price: customization.price || 0,
+          quantity: quantity,
+          image: customization.image || '',
+          customization: customization,
+          isCustom: true
         });
       }
       
-      // Calculate subtotal
-      let subtotal = 0;
+      // Calculate total
+      let total = 0;
       for (const item of cart.items) {
-        // For custom items, use the price from customizations
-        if (item.product.toString().startsWith('custom_') || 
-            item.product.toString().startsWith('dessertbox_') ||
-            item.product.toString().startsWith('premade_')) {
-          subtotal += (customizations.price || 0) * item.quantity;
-        } else {
-          const prod = await Product.findById(item.product);
-          if (prod) {
-            subtotal += prod.price * item.quantity;
-          }
-        }
+        total += item.price * item.quantity;
       }
-      cart.subtotal = subtotal;
+      cart.total = total;
+      cart.totalItems = cart.items.reduce((sum, item) => sum + item.quantity, 0);
       
       await cart.save();
-      await cart.populate('items.product', 'name price images stock');
       
       return res.json({
         success: true,
         message: 'Custom item added to cart',
         data: {
           items: cart.items,
-          totalItems: cart.items.length,
-          subtotal: cart.subtotal
+          totalItems: cart.totalItems,
+          total: cart.total
         }
       });
     }
@@ -193,31 +197,32 @@ router.post('/add', auth, async (req, res) => {
     
     // Check if product already in cart
     const existingItem = cart.items.find(
-      item => item.product.toString() === product._id.toString()
+      item => item.productId && item.productId.toString() === product._id.toString()
     );
     
     if (existingItem) {
       existingItem.quantity += quantity;
     } else {
       cart.items.push({
-        product: product._id,
-        quantity,
-        customizations: customizations || {}
+        productId: product._id,
+        name: product.name,
+        price: product.price,
+        quantity: quantity,
+        image: product.images && product.images.length > 0 ? product.images[0] : '',
+        customization: customization || {},
+        isCustom: false
       });
     }
     
-    // Calculate subtotal
-    let subtotal = 0;
+    // Calculate total
+    let total = 0;
     for (const item of cart.items) {
-      const prod = await Product.findById(item.product);
-      if (prod) {
-        subtotal += prod.price * item.quantity;
-      }
+      total += item.price * item.quantity;
     }
-    cart.subtotal = subtotal;
+    cart.total = total;
+    cart.totalItems = cart.items.reduce((sum, item) => sum + item.quantity, 0);
     
     await cart.save();
-    await cart.populate('items.product', 'name price images stock');
     
     console.log('✅ Item added to cart successfully');
     
@@ -226,8 +231,8 @@ router.post('/add', auth, async (req, res) => {
       message: 'Item added to cart successfully',
       data: {
         items: cart.items,
-        totalItems: cart.items.length,
-        subtotal: cart.subtotal
+        totalItems: cart.totalItems,
+        total: cart.total
       }
     });
   } catch (error) {
@@ -243,12 +248,20 @@ router.post('/add', auth, async (req, res) => {
 // ============================================
 // ✅ UPDATE CART ITEM
 // ============================================
-router.put('/update/:itemId', auth, async (req, res) => {
+router.put('/update/:itemId', protect, async (req, res) => {
   try {
+    const userId = req.user._id || req.userId;
     const { itemId } = req.params;
     const { quantity } = req.body;
     
-    console.log('📦 Update cart item:', { itemId, quantity, userId: req.userId });
+    console.log('📦 Update cart item:', { itemId, quantity, userId });
+    
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: 'User ID is required'
+      });
+    }
     
     if (!quantity || quantity < 1) {
       return res.status(400).json({
@@ -257,7 +270,7 @@ router.put('/update/:itemId', auth, async (req, res) => {
       });
     }
     
-    const cart = await Cart.findOne({ user: req.userId });
+    const cart = await Cart.findOne({ userId: userId });
     if (!cart) {
       return res.status(404).json({
         success: false,
@@ -274,10 +287,10 @@ router.put('/update/:itemId', auth, async (req, res) => {
     }
     
     // Check stock for regular products
-    if (!item.product.toString().startsWith('custom_') &&
-        !item.product.toString().startsWith('dessertbox_') &&
-        !item.product.toString().startsWith('premade_')) {
-      const product = await Product.findById(item.product);
+    if (item.productId && !item.productId.toString().startsWith('custom_') &&
+        !item.productId.toString().startsWith('dessertbox_') &&
+        !item.productId.toString().startsWith('premade_')) {
+      const product = await Product.findById(item.productId);
       if (product && product.stock < quantity) {
         return res.status(400).json({
           success: false,
@@ -288,18 +301,15 @@ router.put('/update/:itemId', auth, async (req, res) => {
     
     item.quantity = quantity;
     
-    // Calculate subtotal
-    let subtotal = 0;
+    // Calculate total
+    let total = 0;
     for (const cartItem of cart.items) {
-      const prod = await Product.findById(cartItem.product);
-      if (prod) {
-        subtotal += prod.price * cartItem.quantity;
-      }
+      total += cartItem.price * cartItem.quantity;
     }
-    cart.subtotal = subtotal;
+    cart.total = total;
+    cart.totalItems = cart.items.reduce((sum, cartItem) => sum + cartItem.quantity, 0);
     
     await cart.save();
-    await cart.populate('items.product', 'name price images stock');
     
     console.log('✅ Cart updated successfully');
     
@@ -308,8 +318,8 @@ router.put('/update/:itemId', auth, async (req, res) => {
       message: 'Cart updated successfully',
       data: {
         items: cart.items,
-        totalItems: cart.items.length,
-        subtotal: cart.subtotal
+        totalItems: cart.totalItems,
+        total: cart.total
       }
     });
   } catch (error) {
@@ -325,13 +335,21 @@ router.put('/update/:itemId', auth, async (req, res) => {
 // ============================================
 // ✅ REMOVE FROM CART
 // ============================================
-router.delete('/remove/:itemId', auth, async (req, res) => {
+router.delete('/remove/:itemId', protect, async (req, res) => {
   try {
+    const userId = req.user._id || req.userId;
     const { itemId } = req.params;
     
-    console.log('📦 Remove from cart:', { itemId, userId: req.userId });
+    console.log('📦 Remove from cart:', { itemId, userId });
     
-    const cart = await Cart.findOne({ user: req.userId });
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: 'User ID is required'
+      });
+    }
+    
+    const cart = await Cart.findOne({ userId: userId });
     if (!cart) {
       return res.status(404).json({
         success: false,
@@ -339,20 +357,18 @@ router.delete('/remove/:itemId', auth, async (req, res) => {
       });
     }
     
-    cart.items.pull(itemId);
+    // Remove item
+    cart.items = cart.items.filter(item => item._id.toString() !== itemId);
     
-    // Calculate subtotal
-    let subtotal = 0;
+    // Calculate total
+    let total = 0;
     for (const item of cart.items) {
-      const prod = await Product.findById(item.product);
-      if (prod) {
-        subtotal += prod.price * item.quantity;
-      }
+      total += item.price * item.quantity;
     }
-    cart.subtotal = subtotal;
+    cart.total = total;
+    cart.totalItems = cart.items.reduce((sum, item) => sum + item.quantity, 0);
     
     await cart.save();
-    await cart.populate('items.product', 'name price images stock');
     
     console.log('✅ Item removed from cart');
     
@@ -361,8 +377,8 @@ router.delete('/remove/:itemId', auth, async (req, res) => {
       message: 'Item removed from cart successfully',
       data: {
         items: cart.items,
-        totalItems: cart.items.length,
-        subtotal: cart.subtotal
+        totalItems: cart.totalItems,
+        total: cart.total
       }
     });
   } catch (error) {
@@ -378,11 +394,20 @@ router.delete('/remove/:itemId', auth, async (req, res) => {
 // ============================================
 // ✅ CLEAR CART
 // ============================================
-router.delete('/clear', auth, async (req, res) => {
+router.delete('/clear', protect, async (req, res) => {
   try {
-    console.log('📦 Clearing cart for user:', req.userId);
+    const userId = req.user._id || req.userId;
     
-    const cart = await Cart.findOne({ user: req.userId });
+    console.log('📦 Clearing cart for user:', userId);
+    
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: 'User ID is required'
+      });
+    }
+    
+    const cart = await Cart.findOne({ userId: userId });
     if (!cart) {
       return res.status(404).json({
         success: false,
@@ -391,7 +416,8 @@ router.delete('/clear', auth, async (req, res) => {
     }
     
     cart.items = [];
-    cart.subtotal = 0;
+    cart.total = 0;
+    cart.totalItems = 0;
     await cart.save();
     
     console.log('✅ Cart cleared successfully');
@@ -402,7 +428,7 @@ router.delete('/clear', auth, async (req, res) => {
       data: {
         items: [],
         totalItems: 0,
-        subtotal: 0
+        total: 0
       }
     });
   } catch (error) {

@@ -1,9 +1,75 @@
+// backend/routes/admin/productRoutes.js
+
 const express = require('express');
 const router = express.Router();
 const Product = require('../../models/Product');
 const { auth, isAdmin } = require('../../middleware/auth');
 
 console.log('✅ Product routes loaded successfully!');
+
+// ============================================
+// ✅ STATS ROUTES (HAMESHA :id SE PEHLE)
+// ============================================
+
+// GET PRODUCT STATS - /stats
+router.get('/stats', auth, isAdmin, async (req, res) => {
+  try {
+    console.log('📡 GET /api/admin/products/stats called');
+    
+    const total = await Product.countDocuments();
+    const inStock = await Product.countDocuments({ stock: { $gt: 10 } });
+    const lowStock = await Product.countDocuments({ stock: { $gt: 0, $lte: 10 } });
+    const outOfStock = await Product.countDocuments({ stock: 0 });
+    const categories = await Product.distinct('category');
+    
+    const stats = {
+      success: true,
+      data: {
+        total,
+        active: inStock,
+        lowStock,
+        outOfStock,
+        categories: categories.length
+      }
+    };
+    
+    console.log('✅ Stats:', stats.data);
+    res.json(stats);
+  } catch (error) {
+    console.error('❌ Error fetching product stats:', error);
+    res.status(500).json({ 
+      success: false,
+      message: 'Server error', 
+      error: error.message 
+    });
+  }
+});
+
+// GET PRODUCT STATS SUMMARY - /stats/summary
+router.get('/stats/summary', auth, isAdmin, async (req, res) => {
+  try {
+    console.log('📡 GET /api/admin/products/stats/summary called');
+    
+    const total = await Product.countDocuments();
+    const inStock = await Product.countDocuments({ stock: { $gt: 10 } });
+    const lowStock = await Product.countDocuments({ stock: { $gt: 0, $lte: 10 } });
+    const outOfStock = await Product.countDocuments({ stock: 0 });
+    const categories = await Product.distinct('category');
+    const topRated = await Product.findOne().sort({ rating: -1 });
+
+    res.json({
+      total,
+      active: inStock,
+      lowStock,
+      outOfStock,
+      categories: categories.length,
+      topRated: topRated || null
+    });
+  } catch (error) {
+    console.error('❌ Error fetching product stats summary:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
 
 // ============================================
 // GET ALL PRODUCTS
@@ -21,7 +87,27 @@ router.get('/', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// GET SINGLE PRODUCT
+// SEARCH PRODUCTS (Yeh bhi :id se pehle)
+// ============================================
+router.get('/search/:query', auth, isAdmin, async (req, res) => {
+  try {
+    const query = req.params.query;
+    const products = await Product.find({
+      $or: [
+        { name: { $regex: query, $options: 'i' } },
+        { description: { $regex: query, $options: 'i' } },
+        { category: { $regex: query, $options: 'i' } }
+      ]
+    });
+    res.json(products);
+  } catch (error) {
+    console.error('❌ Error searching products:', error);
+    res.status(500).json({ message: 'Server error', error: error.message });
+  }
+});
+
+// ============================================
+// ✅ GET SINGLE PRODUCT (Yeh sab ke BAAD)
 // ============================================
 router.get('/:id', auth, isAdmin, async (req, res) => {
   try {
@@ -42,6 +128,8 @@ router.get('/:id', auth, isAdmin, async (req, res) => {
 router.post('/', auth, isAdmin, async (req, res) => {
   try {
     console.log('📡 POST /api/admin/products called');
+    console.log('📦 Body:', req.body);
+    
     const { 
       name, 
       category, 
@@ -56,13 +144,17 @@ router.post('/', auth, isAdmin, async (req, res) => {
       isFeatured 
     } = req.body;
 
-    // Check if product already exists
+    // ✅ Check if product already exists
     const existingProduct = await Product.findOne({ name });
     if (existingProduct) {
-      return res.status(400).json({ message: 'Product already exists' });
+      console.log(`❌ Product "${name}" already exists`);
+      return res.status(400).json({ 
+        success: false,
+        message: 'Product already exists' 
+      });
     }
 
-    // Create new product
+    // ✅ Create new product
     const newProduct = new Product({
       name,
       category,
@@ -83,7 +175,11 @@ router.post('/', auth, isAdmin, async (req, res) => {
     res.status(201).json(newProduct);
   } catch (error) {
     console.error('❌ Error creating product:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
+    res.status(500).json({ 
+      success: false,
+      message: 'Server error', 
+      error: error.message 
+    });
   }
 });
 
@@ -198,53 +294,6 @@ router.delete('/:id', auth, isAdmin, async (req, res) => {
     res.json({ message: 'Product deleted successfully' });
   } catch (error) {
     console.error('❌ Error deleting product:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
-  }
-});
-
-// ============================================
-// GET PRODUCT STATS
-// ============================================
-router.get('/stats/summary', auth, isAdmin, async (req, res) => {
-  try {
-    const total = await Product.countDocuments();
-    const inStock = await Product.countDocuments({ status: 'In Stock' });
-    const lowStock = await Product.countDocuments({ status: 'Low Stock' });
-    const outOfStock = await Product.countDocuments({ status: 'Out of Stock' });
-    const categories = await Product.distinct('category');
-    
-    const topRated = await Product.findOne().sort({ rating: -1 });
-
-    res.json({
-      total,
-      active: inStock,
-      lowStock,
-      outOfStock,
-      categories: categories.length,
-      topRated: topRated || null
-    });
-  } catch (error) {
-    console.error('❌ Error fetching product stats:', error);
-    res.status(500).json({ message: 'Server error', error: error.message });
-  }
-});
-
-// ============================================
-// SEARCH PRODUCTS
-// ============================================
-router.get('/search/:query', auth, isAdmin, async (req, res) => {
-  try {
-    const query = req.params.query;
-    const products = await Product.find({
-      $or: [
-        { name: { $regex: query, $options: 'i' } },
-        { description: { $regex: query, $options: 'i' } },
-        { category: { $regex: query, $options: 'i' } }
-      ]
-    });
-    res.json(products);
-  } catch (error) {
-    console.error('❌ Error searching products:', error);
     res.status(500).json({ message: 'Server error', error: error.message });
   }
 });

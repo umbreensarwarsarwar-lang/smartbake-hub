@@ -1,14 +1,14 @@
 const express = require('express');
 const router = express.Router();
 const Review = require('../../models/Review');
-const { auth, isAdmin } = require('../../middleware/auth');
+const { protect, authorize } = require('../../middleware/auth');
 
 console.log('✅ Review routes loaded successfully!');
 
 // ============================================
-// GET ALL REVIEWS
+// GET ALL REVIEWS (Admin + Staff)
 // ============================================
-router.get('/', auth, isAdmin, async (req, res) => {
+router.get('/', protect, authorize('admin', 'staff'), async (req, res) => {
   try {
     console.log('📡 GET /api/admin/reviews called');
     const reviews = await Review.find().sort({ createdAt: -1 });
@@ -21,9 +21,9 @@ router.get('/', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// GET SINGLE REVIEW
+// GET SINGLE REVIEW (Admin + Staff)
 // ============================================
-router.get('/:id', auth, isAdmin, async (req, res) => {
+router.get('/:id', protect, authorize('admin', 'staff'), async (req, res) => {
   try {
     const review = await Review.findById(req.params.id);
     if (!review) {
@@ -39,7 +39,7 @@ router.get('/:id', auth, isAdmin, async (req, res) => {
 // ============================================
 // CREATE REVIEW (Public - from customers)
 // ============================================
-router.post('/', auth, async (req, res) => {
+router.post('/', protect, async (req, res) => {
   try {
     console.log('📡 POST /api/reviews called');
     const { productName, productImage, rating, review } = req.body;
@@ -70,9 +70,9 @@ router.post('/', auth, async (req, res) => {
 });
 
 // ============================================
-// UPDATE REVIEW STATUS (Approve/Reject)
+// UPDATE REVIEW STATUS (Admin Only)
 // ============================================
-router.put('/:id/status', auth, isAdmin, async (req, res) => {
+router.put('/:id/status', protect, authorize('admin'), async (req, res) => {
   try {
     console.log(`📡 PUT /api/admin/reviews/${req.params.id}/status`);
     const { status } = req.body;
@@ -101,9 +101,9 @@ router.put('/:id/status', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// UPDATE REVIEW (Full update - Admin only)
+// UPDATE REVIEW (Full update - Admin Only)
 // ============================================
-router.put('/:id', auth, isAdmin, async (req, res) => {
+router.put('/:id', protect, authorize('admin'), async (req, res) => {
   try {
     console.log(`📡 PUT /api/admin/reviews/${req.params.id}`);
     const { productName, productImage, rating, review, status, helpful } = req.body;
@@ -130,9 +130,9 @@ router.put('/:id', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// ADD REPLY TO REVIEW
+// ADD REPLY TO REVIEW (Admin + Staff)
 // ============================================
-router.post('/:id/reply', auth, isAdmin, async (req, res) => {
+router.post('/:id/reply', protect, authorize('admin', 'staff'), async (req, res) => {
   try {
     console.log(`📡 POST /api/admin/reviews/${req.params.id}/reply`);
     const { text } = req.body;
@@ -167,9 +167,9 @@ router.post('/:id/reply', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// DELETE REVIEW
+// DELETE REVIEW (Admin Only)
 // ============================================
-router.delete('/:id', auth, isAdmin, async (req, res) => {
+router.delete('/:id', protect, authorize('admin'), async (req, res) => {
   try {
     console.log(`🗑️ DELETE /api/admin/reviews/${req.params.id}`);
     
@@ -188,9 +188,9 @@ router.delete('/:id', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// GET REVIEW STATS
+// GET REVIEW STATS (Admin + Staff)
 // ============================================
-router.get('/stats/summary', auth, isAdmin, async (req, res) => {
+router.get('/stats/summary', protect, authorize('admin', 'staff'), async (req, res) => {
   try {
     const total = await Review.countDocuments();
     const approved = await Review.countDocuments({ status: 'approved' });
@@ -216,9 +216,9 @@ router.get('/stats/summary', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// GET REVIEWS BY STATUS
+// GET REVIEWS BY STATUS (Admin + Staff)
 // ============================================
-router.get('/status/:status', auth, isAdmin, async (req, res) => {
+router.get('/status/:status', protect, authorize('admin', 'staff'), async (req, res) => {
   try {
     const { status } = req.params;
     if (!['pending', 'approved', 'rejected'].includes(status)) {
@@ -234,9 +234,9 @@ router.get('/status/:status', auth, isAdmin, async (req, res) => {
 });
 
 // ============================================
-// SEARCH REVIEWS
+// SEARCH REVIEWS (Admin + Staff)
 // ============================================
-router.get('/search/:query', auth, isAdmin, async (req, res) => {
+router.get('/search/:query', protect, authorize('admin', 'staff'), async (req, res) => {
   try {
     const query = req.params.query;
     const reviews = await Review.find({

@@ -3,7 +3,7 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
-// ===== ✅ PROTECT MIDDLEWARE (For Order Routes) =====
+// ===== ✅ PROTECT MIDDLEWARE =====
 const protect = async (req, res, next) => {
   try {
     let token;
@@ -23,7 +23,7 @@ const protect = async (req, res, next) => {
     // Verify token
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     
-    // ✅ IMPORTANT: Get user from database
+    // ✅ Get user from database
     const user = await User.findById(decoded.id || decoded.userId).select('-password');
     
     if (!user) {
@@ -34,9 +34,9 @@ const protect = async (req, res, next) => {
     }
 
     // ✅ Set both formats for compatibility
-    req.user = user;           // For protect middleware (order routes)
-    req.userId = user._id;     // For auth middleware (cart routes)
-    req.userRole = user.role;  // For admin checks
+    req.user = user;
+    req.userId = user._id;
+    req.userRole = user.role;
 
     next();
   } catch (error) {
@@ -51,7 +51,6 @@ const protect = async (req, res, next) => {
 // ===== ✅ AUTH MIDDLEWARE (For Cart Routes) =====
 const auth = (req, res, next) => {
   try {
-    // Get token from header
     const token = req.header('Authorization')?.replace('Bearer ', '');
     
     if (!token) {
@@ -61,10 +60,8 @@ const auth = (req, res, next) => {
       });
     }
 
-    // Verify token
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     
-    // ✅ Set both formats for compatibility
     req.userId = decoded.userId || decoded.id;
     req.userRole = decoded.role;
     req.user = { id: req.userId, role: req.userRole };
@@ -76,6 +73,49 @@ const auth = (req, res, next) => {
       message: 'Invalid or expired token. Please login again.' 
     });
   }
+};
+
+// ===== ✅ AUTHORIZE - Role based access =====
+const authorize = (...roles) => {
+  return (req, res, next) => {
+    // ✅ Get role from user object
+    const role = req.user?.role || req.userRole;
+    
+    // ✅ If no role, deny access
+    if (!role) {
+      return res.status(403).json({ 
+        success: false, 
+        message: 'Access denied. No role found.' 
+      });
+    }
+    
+    // ✅ Staff can access staff routes
+    if (role === 'staff') {
+      const staffAllowedRoutes = [
+        '/orders', '/inventory', '/reviews', 
+        '/delivery', '/notifications', '/profile',
+        '/dashboard/stats'
+      ];
+      
+      const isStaffRoute = staffAllowedRoutes.some(route => 
+        req.originalUrl.includes(route)
+      );
+      
+      if (isStaffRoute) {
+        return next();
+      }
+    }
+    
+    // ✅ Admin can access everything
+    if (roles.includes(role)) {
+      return next();
+    }
+    
+    return res.status(403).json({ 
+      success: false, 
+      message: 'Access denied. Insufficient permissions.' 
+    });
+  };
 };
 
 // ===== ✅ CHECK IF USER IS ADMIN =====
@@ -104,8 +144,9 @@ const isStaffOrAdmin = (req, res, next) => {
 
 // ===== ✅ EXPORT ALL =====
 module.exports = { 
-  protect,        // For order routes
-  auth,           // For cart routes  
-  isAdmin,        // For admin checks
-  isStaffOrAdmin  // For staff checks
+  protect,
+  auth,
+  authorize,
+  isAdmin,
+  isStaffOrAdmin
 };

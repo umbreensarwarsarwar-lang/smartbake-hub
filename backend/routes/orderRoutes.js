@@ -171,7 +171,7 @@ router.post('/', protect, async (req, res) => {
 });
 
 // ============================================
-// ✅ GET ALL ORDERS
+// ✅ GET ALL ORDERS (Customer)
 // ============================================
 router.get('/', protect, async (req, res) => {
   try {
@@ -199,7 +199,7 @@ router.get('/', protect, async (req, res) => {
 });
 
 // ============================================
-// ✅ GET ORDER BY ID
+// ✅ GET ORDER BY ID (Customer)
 // ============================================
 router.get('/:id', protect, async (req, res) => {
   try {
@@ -232,7 +232,7 @@ router.get('/:id', protect, async (req, res) => {
 });
 
 // ============================================
-// ✅ TRACK ORDER - ADD THIS ROUTE
+// ✅ TRACK ORDER
 // ============================================
 router.get('/:id/track', protect, async (req, res) => {
   try {
@@ -316,14 +316,19 @@ router.put('/:id/cancel', protect, async (req, res) => {
       });
     }
 
-    if (!order.canCancel()) {
+    // ✅ Check if order can be cancelled
+    const canCancel = order.status === 'Pending' || order.status === 'Processing';
+    if (!canCancel) {
       return res.status(400).json({
         success: false,
         message: 'Order cannot be cancelled at this stage'
       });
     }
 
-    await order.cancel(req.body.reason || 'Cancelled by customer');
+    order.status = 'Cancelled';
+    order.cancelledAt = new Date();
+    order.cancellationReason = req.body.reason || 'Cancelled by customer';
+    await order.save();
 
     res.json({
       success: true,
@@ -384,7 +389,7 @@ router.get('/:id/status', protect, async (req, res) => {
 });
 
 // ============================================
-// ✅ REORDER - (Optional)
+// ✅ REORDER
 // ============================================
 router.post('/:id/reorder', protect, async (req, res) => {
   try {

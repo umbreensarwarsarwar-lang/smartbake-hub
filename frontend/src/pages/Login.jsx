@@ -1,3 +1,4 @@
+// frontend/src/pages/Login.jsx
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import API from '../services/api';
@@ -9,15 +10,16 @@ function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // ✅ Check if already logged in - Prevents redirect loop
+  // ✅ Check if already logged in - Includes staff redirect
   useEffect(() => {
     const token = localStorage.getItem('token');
     const user = JSON.parse(localStorage.getItem('user') || '{}');
     
     if (token && user.email) {
-      // Already logged in, redirect based on role
       if (user.role === 'admin') {
         navigate('/admin');
+      } else if (user.role === 'staff') {
+        navigate('/staff');
       } else {
         navigate('/dashboard');
       }
@@ -35,14 +37,14 @@ function Login() {
         password
       });
 
-      // Save token and user data to localStorage
       localStorage.setItem('token', response.data.token);
       localStorage.setItem('user', JSON.stringify(response.data.user));
 
-      // Redirect based on role
       const role = response.data.user.role;
       if (role === 'admin') {
         navigate('/admin');
+      } else if (role === 'staff') {
+        navigate('/staff');
       } else {
         navigate('/dashboard');
       }
@@ -66,6 +68,7 @@ function Login() {
       justifyContent: 'center',
       position: 'relative'
     }}>
+      {/* Overlay */}
       <div style={{
         position: 'absolute',
         top: 0,
@@ -75,56 +78,62 @@ function Login() {
         backgroundColor: 'rgba(0,0,0,0.55)'
       }}></div>
 
+      {/* Login Card - Compact height */}
       <div style={{
         position: 'relative',
         zIndex: 1,
         backgroundColor: '#ffffff',
-        padding: '35px 40px 30px',
+        padding: '28px 35px 22px',  // ✅ Reduced padding
         borderRadius: '16px',
-        maxWidth: '370px',
+        maxWidth: '360px',
         width: '100%',
         boxShadow: '0 20px 60px rgba(0,0,0,0.3)'
       }}>
-        <h1 style={{
-          color: '#3E1F0B',
-          fontSize: '32px',
-          fontWeight: '700',
-          textAlign: 'center',
-          letterSpacing: '3px',
-          marginBottom: '2px'
-        }}>
-          Bake<span style={{ color: '#D4A373' }}>Hub</span>
-        </h1>
-        <p style={{
-          color: '#8A6D5A',
-          fontSize: '13px',
-          textAlign: 'center',
-          letterSpacing: '2px',
-          marginBottom: '20px'
-        }}>
-          LOGIN
-        </p>
+        {/* Logo */}
+        <div style={{ textAlign: 'center', marginBottom: '14px' }}>
+          <h1 style={{
+            color: '#3E1F0B',
+            fontSize: '30px',
+            fontWeight: '700',
+            textAlign: 'center',
+            letterSpacing: '3px',
+            marginBottom: '0px'
+          }}>
+            Bake<span style={{ color: '#D4A373' }}>Hub</span>
+          </h1>
+          <p style={{
+            color: '#8A6D5A',
+            fontSize: '12px',
+            textAlign: 'center',
+            letterSpacing: '2px',
+            marginTop: '0px'
+          }}>
+            LOGIN
+          </p>
+        </div>
 
+        {/* Error Message */}
         {error && (
           <div style={{
             backgroundColor: '#ffebee',
             color: '#c62828',
-            padding: '10px',
+            padding: '8px 12px',
             borderRadius: '8px',
-            marginBottom: '15px',
-            fontSize: '14px',
+            marginBottom: '12px',
+            fontSize: '13px',
             textAlign: 'center'
           }}>
             {error}
           </div>
         )}
 
+        {/* Form */}
         <form onSubmit={handleSubmit}>
-          <div style={{ marginBottom: '14px' }}>
+          <div style={{ marginBottom: '11px' }}>
             <label style={{
               display: 'block',
-              marginBottom: '5px',
-              fontSize: '11px',
+              marginBottom: '4px',
+              fontSize: '10px',
               fontWeight: '600',
               color: '#8A6D5A',
               letterSpacing: '1px'
@@ -139,10 +148,10 @@ function Login() {
               placeholder="your@email.com"
               style={{
                 width: '100%',
-                padding: '11px 14px',
+                padding: '9px 14px',
                 border: '1.5px solid #e8ddd4',
                 borderRadius: '10px',
-                fontSize: '14px',
+                fontSize: '13px',
                 backgroundColor: '#faf8f6',
                 color: '#3E1F0B',
                 boxSizing: 'border-box',
@@ -162,11 +171,11 @@ function Login() {
             />
           </div>
 
-          <div style={{ marginBottom: '18px' }}>
+          <div style={{ marginBottom: '15px' }}>
             <label style={{
               display: 'block',
-              marginBottom: '5px',
-              fontSize: '11px',
+              marginBottom: '4px',
+              fontSize: '10px',
               fontWeight: '600',
               color: '#8A6D5A',
               letterSpacing: '1px'
@@ -181,10 +190,10 @@ function Login() {
               placeholder="Enter your password"
               style={{
                 width: '100%',
-                padding: '11px 14px',
+                padding: '9px 14px',
                 border: '1.5px solid #e8ddd4',
                 borderRadius: '10px',
-                fontSize: '14px',
+                fontSize: '13px',
                 backgroundColor: '#faf8f6',
                 color: '#3E1F0B',
                 boxSizing: 'border-box',
@@ -209,12 +218,12 @@ function Login() {
             disabled={loading}
             style={{
               width: '100%',
-              padding: '12px',
+              padding: '10px',
               backgroundColor: loading ? '#aaaaaa' : '#6B2E2E',
               color: '#ffffff',
               border: 'none',
               borderRadius: '10px',
-              fontSize: '15px',
+              fontSize: '14px',
               fontWeight: '700',
               cursor: loading ? 'not-allowed' : 'pointer',
               transition: 'all 0.3s ease',
@@ -237,13 +246,16 @@ function Login() {
           </button>
         </form>
 
+        {/* Links */}
         <div style={{
-          textAlign: 'center',
-          marginTop: '14px'
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginTop: '12px'
         }}>
           <Link to="/forgot-password" style={{
             color: '#8A6D5A',
-            fontSize: '13px',
+            fontSize: '12px',
             textDecoration: 'none',
             transition: 'color 0.3s ease'
           }}
@@ -252,21 +264,14 @@ function Login() {
           >
             Forgot Password?
           </Link>
-        </div>
-
-        <p style={{
-          textAlign: 'center',
-          marginTop: '12px',
-          color: '#8A6D5A',
-          fontSize: '13px'
-        }}>
-          Don't have an account?{' '}
+          
           <Link to="/register" style={{
             color: '#6B2E2E',
+            fontSize: '12px',
             fontWeight: '600',
             textDecoration: 'none',
             borderBottom: '1.5px solid #d4a373',
-            paddingBottom: '2px',
+            paddingBottom: '1px',
             transition: 'color 0.3s'
           }}
           onMouseEnter={(e) => e.target.style.color = '#4a2018'}
@@ -274,17 +279,18 @@ function Login() {
           >
             Sign Up
           </Link>
-        </p>
+        </div>
 
+        {/* Footer */}
         <div style={{
           textAlign: 'center',
-          marginTop: '16px',
-          paddingTop: '14px',
+          marginTop: '12px',
+          paddingTop: '10px',
           borderTop: '1.5px solid #f0ebe6'
         }}>
           <span style={{
             color: '#3E1F0B',
-            fontSize: '18px',
+            fontSize: '16px',
             fontWeight: '700',
             letterSpacing: '3px'
           }}>

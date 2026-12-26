@@ -1,5 +1,14 @@
+// frontend/src/App.jsx
+
 import { BrowserRouter as Router, Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { CartProvider } from './context/CartContext';
+import { AnimatePresence } from 'framer-motion';
+
+// ===== COMPONENTS =====
+import ScrollProgress from './components/ScrollProgress';
+import BackToTop from './components/BackToTop';
+
+// ===== PAGES =====
 import Homepage from './pages/Homepage';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -34,10 +43,15 @@ import Addresses from './pages/Addresses';
 import Payments from './pages/Payments';
 import Profile from './pages/Profile';
 import Settings from './pages/Settings';
+import ARViewer from './pages/ARViewer';
 import Navbar from './components/Navbar';
 import FloatingCart from './components/FloatingCart';
 
-// Admin Imports
+// ===== ✅ ORDER SUCCESS & FAILED PAGES =====
+import OrderSuccess from './pages/OrderSuccess';
+import OrderFailed from './pages/OrderFailed';
+
+// ===== ADMIN IMPORTS =====
 import AdminLayout from './components/AdminLayout';
 import AdminPanel from './pages/AdminPanel';
 import AdminReports from './pages/AdminReports';
@@ -58,188 +72,362 @@ import AdminCoupons from './pages/AdminCoupons';
 import AdminOccasions from './pages/AdminOccasions';
 import AdminReviews from './pages/AdminReviews';
 
-// ✅ Protected Route Component - FIXED
-const ProtectedRoute = ({ children, adminOnly = false }) => {
+// ===== STAFF IMPORTS =====
+import StaffLayout from './components/StaffLayout';
+import StaffDashboard from './pages/staff/StaffDashboard';
+import StaffOrders from './pages/staff/StaffOrders';
+import StaffInventory from './pages/staff/StaffInventory';
+import StaffDelivery from './pages/staff/StaffDelivery';
+import StaffReviews from './pages/staff/StaffReviews';
+import StaffNotifications from './pages/staff/StaffNotifications';
+import StaffProfile from './pages/staff/StaffProfile';
+import StaffSettings from './pages/staff/StaffSettings';
+
+// ===== PAGE TRANSITION =====
+const PageTransition = ({ children }) => {
+  return (
+    <div className="page-transition">
+      {children}
+    </div>
+  );
+};
+
+// ===== PROTECTED ROUTE =====
+const ProtectedRoute = ({ children, adminOnly = false, staffOnly = false }) => {
   const token = localStorage.getItem('token');
   const user = JSON.parse(localStorage.getItem('user') || '{}');
   
-  // Log for debugging
-  console.log('🔒 ProtectedRoute Check:', { token: !!token, user, adminOnly });
-  
-  // If no token, redirect to login
   if (!token) {
-    console.log('❌ No token found, redirecting to login');
     return <Navigate to="/login" replace />;
   }
   
-  // If admin only and user is not admin
   if (adminOnly && user.role !== 'admin') {
-    console.log('❌ Not admin, redirecting to dashboard');
     return <Navigate to="/dashboard" replace />;
   }
   
-  console.log('✅ Access granted!');
+  if (staffOnly && user.role !== 'staff' && user.role !== 'admin') {
+    return <Navigate to="/dashboard" replace />;
+  }
+  
   return children;
 };
 
+// ===== APP CONTENT =====
 function AppContent() {
   const location = useLocation();
-  const hideNavbar = location.pathname === '/login' || location.pathname === '/register' || location.pathname === '/';
   const isAdminRoute = location.pathname.startsWith('/admin');
+  const isStaffRoute = location.pathname.startsWith('/staff');
   const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
-
-  // ✅ For debugging - log current path
-  console.log('📍 Current Path:', location.pathname);
+  const hideNavbar = isAuthPage || isAdminRoute || isStaffRoute;
 
   return (
-    <div>
-      {/* ✅ Show Navbar only on non-auth and non-admin pages */}
-      {!isAuthPage && !isAdminRoute && <Navbar />}
+    <>
+      {/* Global Components */}
+      <ScrollProgress />
+      <BackToTop />
       
-      <Routes>
-        {/* ✅ PUBLIC ROUTES - No login needed */}
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        
-        {/* ✅ HOME PAGE - Protected (requires login) */}
-        <Route path="/" element={
-          <ProtectedRoute>
-            <Homepage />
-          </ProtectedRoute>
-        } />
-        
-        {/* ✅ PROTECTED ROUTES - Login required */}
-        <Route path="/dashboard" element={
-          <ProtectedRoute>
-            <Dashboard />
-          </ProtectedRoute>
-        } />
-        
-        <Route path="/products" element={
-          <ProtectedRoute>
-            <Products />
-          </ProtectedRoute>
-        } />
-        
-        <Route path="/cart" element={
-          <ProtectedRoute>
-            <Cart />
-          </ProtectedRoute>
-        } />
-        
-        <Route path="/checkout" element={
-          <ProtectedRoute>
-            <Checkout />
-          </ProtectedRoute>
-        } />
-        
-        <Route path="/customize" element={
-          <ProtectedRoute>
-            <Customize />
-          </ProtectedRoute>
-        } />
-        
-        <Route path="/recommendations" element={
-          <ProtectedRoute>
-            <Recommendations />
-          </ProtectedRoute>
-        } />
-        
-        <Route path="/my-orders" element={
-          <ProtectedRoute>
-            <MyOrders />
-          </ProtectedRoute>
-        } />
-        
-        <Route path="/wishlist" element={
-          <ProtectedRoute>
-            <Wishlist />
-          </ProtectedRoute>
-        } />
-        
-        <Route path="/profile" element={
-          <ProtectedRoute>
-            <Profile />
-          </ProtectedRoute>
-        } />
-        
-        <Route path="/settings" element={
-          <ProtectedRoute>
-            <Settings />
-          </ProtectedRoute>
-        } />
-        
-        <Route path="/track/:id" element={
-          <ProtectedRoute>
-            <TrackOrder />
-          </ProtectedRoute>
-        } />
-        
-        <Route path="/addresses" element={
-          <ProtectedRoute>
-            <Addresses />
-          </ProtectedRoute>
-        } />
-        
-        <Route path="/payments" element={
-          <ProtectedRoute>
-            <Payments />
-          </ProtectedRoute>
-        } />
-        
-        {/* ✅ ADMIN ROUTES - Admin login required */}
-        <Route path="/admin" element={
-          <ProtectedRoute adminOnly={true}>
-            <AdminLayout />
-          </ProtectedRoute>
-        }>
-          <Route index element={<AdminPanel />} />
-          <Route path="orders" element={<AdminOrders />} />
-          <Route path="settings" element={<AdminWebsiteSettings />} />
-          <Route path="reports" element={<AdminReports />} />
-          <Route path="logs" element={<AdminSystemLogs />} />
-          <Route path="backup" element={<AdminBackupRestore />} />
-          <Route path="payments" element={<AdminPaymentSettings />} />
-          <Route path="products" element={<AdminProducts />} />
-          <Route path="categories" element={<AdminCategories />} />
-          <Route path="customers" element={<AdminCustomers />} />
-          <Route path="staff" element={<AdminStaff />} />
-          <Route path="delivery" element={<AdminDelivery />} />
-          <Route path="notifications" element={<AdminNotifications />} />
-          <Route path="ai" element={<AdminAIFeatures />} />
-          <Route path="inventory" element={<AdminInventory />} />
-          <Route path="coupons" element={<AdminCoupons />} />
-          <Route path="occasions" element={<AdminOccasions />} />
-          <Route path="reviews" element={<AdminReviews />} />
-        </Route>
-        
-        {/* ✅ PUBLIC PAGES - No login needed (informational) */}
-        <Route path="/about" element={<About />} />
-        <Route path="/contact" element={<Contact />} />
-        <Route path="/birthday-cakes" element={<BirthdayCakes />} />
-        <Route path="/wedding-cakes" element={<WeddingCakes />} />
-        <Route path="/anniversary-cakes" element={<AnniversaryCakes />} />
-        <Route path="/graduation-cakes" element={<GraduationCakes />} />
-        <Route path="/party-cakes" element={<PartyCakes />} />
-        <Route path="/desserts" element={<Desserts />} />
-        <Route path="/combos" element={<Combos />} />
-        <Route path="/occasions" element={<Occasions />} />
-        <Route path="/gifts" element={<Gifts />} />
-        <Route path="/ingredients" element={<Ingredients />} />
-        <Route path="/reminders" element={<Reminders />} />
-        <Route path="/secret-menu" element={<SecretMenu />} />
-        <Route path="/cake-battle" element={<CakeBattle />} />
-        <Route path="/mood-themes" element={<MoodThemes />} />
-        <Route path="/chatbot" element={<Chatbot />} />
-        <Route path="/personality-test" element={<PersonalityTest />} />
-      </Routes>
+      {/* Navbar */}
+      {!hideNavbar && <Navbar />}
       
-      {/* ✅ Show FloatingCart only on non-auth and non-admin pages */}
-      {!isAuthPage && !isAdminRoute && <FloatingCart />}
-    </div>
+      {/* Routes with Transitions */}
+      <AnimatePresence mode="wait">
+        <Routes location={location} key={location.pathname}>
+          
+          {/* ===== PUBLIC ROUTES ===== */}
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          
+          {/* ===== ✅ ORDER SUCCESS / FAILED (PUBLIC) ===== */}
+          <Route path="/order-success" element={<OrderSuccess />} />
+          <Route path="/order-failed" element={<OrderFailed />} />
+          
+          {/* ===== HOME ===== */}
+          <Route path="/" element={
+            <ProtectedRoute>
+              <PageTransition>
+                <Homepage />
+              </PageTransition>
+            </ProtectedRoute>
+          } />
+          
+          {/* ===== CUSTOMER ROUTES ===== */}
+          <Route path="/dashboard" element={
+            <ProtectedRoute>
+              <PageTransition>
+                <Dashboard />
+              </PageTransition>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/products" element={
+            <ProtectedRoute>
+              <PageTransition>
+                <Products />
+              </PageTransition>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/cart" element={
+            <ProtectedRoute>
+              <PageTransition>
+                <Cart />
+              </PageTransition>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/checkout" element={
+            <ProtectedRoute>
+              <PageTransition>
+                <Checkout />
+              </PageTransition>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/customize" element={
+            <ProtectedRoute>
+              <PageTransition>
+                <Customize />
+              </PageTransition>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/recommendations" element={
+            <ProtectedRoute>
+              <PageTransition>
+                <Recommendations />
+              </PageTransition>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/my-orders" element={
+            <ProtectedRoute>
+              <PageTransition>
+                <MyOrders />
+              </PageTransition>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/wishlist" element={
+            <ProtectedRoute>
+              <PageTransition>
+                <Wishlist />
+              </PageTransition>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/profile" element={
+            <ProtectedRoute>
+              <PageTransition>
+                <Profile />
+              </PageTransition>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/settings" element={
+            <ProtectedRoute>
+              <PageTransition>
+                <Settings />
+              </PageTransition>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/track/:id" element={
+            <ProtectedRoute>
+              <PageTransition>
+                <TrackOrder />
+              </PageTransition>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/addresses" element={
+            <ProtectedRoute>
+              <PageTransition>
+                <Addresses />
+              </PageTransition>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/payments" element={
+            <ProtectedRoute>
+              <PageTransition>
+                <Payments />
+              </PageTransition>
+            </ProtectedRoute>
+          } />
+          
+          <Route path="/ar-viewer" element={
+            <ProtectedRoute>
+              <PageTransition>
+                <ARViewer />
+              </PageTransition>
+            </ProtectedRoute>
+          } />
+          
+          {/* ===== ADMIN ROUTES ===== */}
+          <Route path="/admin" element={
+            <ProtectedRoute adminOnly={true}>
+              <PageTransition>
+                <AdminLayout />
+              </PageTransition>
+            </ProtectedRoute>
+          }>
+            <Route index element={<AdminPanel />} />
+            <Route path="orders" element={<AdminOrders />} />
+            <Route path="settings" element={<AdminWebsiteSettings />} />
+            <Route path="reports" element={<AdminReports />} />
+            <Route path="logs" element={<AdminSystemLogs />} />
+            <Route path="backup" element={<AdminBackupRestore />} />
+            <Route path="payments" element={<AdminPaymentSettings />} />
+            <Route path="products" element={<AdminProducts />} />
+            <Route path="categories" element={<AdminCategories />} />
+            <Route path="customers" element={<AdminCustomers />} />
+            <Route path="staff" element={<AdminStaff />} />
+            <Route path="delivery" element={<AdminDelivery />} />
+            <Route path="notifications" element={<AdminNotifications />} />
+            <Route path="ai" element={<AdminAIFeatures />} />
+            <Route path="inventory" element={<AdminInventory />} />
+            <Route path="coupons" element={<AdminCoupons />} />
+            <Route path="occasions" element={<AdminOccasions />} />
+            <Route path="reviews" element={<AdminReviews />} />
+          </Route>
+          
+          {/* ===== STAFF ROUTES ===== */}
+          <Route path="/staff" element={
+            <ProtectedRoute staffOnly={true}>
+              <PageTransition>
+                <StaffLayout />
+              </PageTransition>
+            </ProtectedRoute>
+          }>
+            <Route index element={<StaffDashboard />} />
+            <Route path="orders" element={<StaffOrders />} />
+            <Route path="inventory" element={<StaffInventory />} />
+            <Route path="delivery" element={<StaffDelivery />} />
+            <Route path="reviews" element={<StaffReviews />} />
+            <Route path="notifications" element={<StaffNotifications />} />
+            <Route path="profile" element={<StaffProfile />} />
+            <Route path="settings" element={<StaffSettings />} />
+          </Route>
+          
+          {/* ===== PUBLIC PAGES ===== */}
+          <Route path="/about" element={
+            <PageTransition>
+              <About />
+            </PageTransition>
+          } />
+          
+          <Route path="/contact" element={
+            <PageTransition>
+              <Contact />
+            </PageTransition>
+          } />
+          
+          <Route path="/birthday-cakes" element={
+            <PageTransition>
+              <BirthdayCakes />
+            </PageTransition>
+          } />
+          
+          <Route path="/wedding-cakes" element={
+            <PageTransition>
+              <WeddingCakes />
+            </PageTransition>
+          } />
+          
+          <Route path="/anniversary-cakes" element={
+            <PageTransition>
+              <AnniversaryCakes />
+            </PageTransition>
+          } />
+          
+          <Route path="/graduation-cakes" element={
+            <PageTransition>
+              <GraduationCakes />
+            </PageTransition>
+          } />
+          
+          <Route path="/party-cakes" element={
+            <PageTransition>
+              <PartyCakes />
+            </PageTransition>
+          } />
+          
+          <Route path="/desserts" element={
+            <PageTransition>
+              <Desserts />
+            </PageTransition>
+          } />
+          
+          <Route path="/combos" element={
+            <PageTransition>
+              <Combos />
+            </PageTransition>
+          } />
+          
+          <Route path="/occasions" element={
+            <PageTransition>
+              <Occasions />
+            </PageTransition>
+          } />
+          
+          <Route path="/gifts" element={
+            <PageTransition>
+              <Gifts />
+            </PageTransition>
+          } />
+          
+          <Route path="/ingredients" element={
+            <PageTransition>
+              <Ingredients />
+            </PageTransition>
+          } />
+          
+          <Route path="/reminders" element={
+            <PageTransition>
+              <Reminders />
+            </PageTransition>
+          } />
+          
+          <Route path="/secret-menu" element={
+            <PageTransition>
+              <SecretMenu />
+            </PageTransition>
+          } />
+          
+          <Route path="/cake-battle" element={
+            <PageTransition>
+              <CakeBattle />
+            </PageTransition>
+          } />
+          
+          <Route path="/mood-themes" element={
+            <PageTransition>
+              <MoodThemes />
+            </PageTransition>
+          } />
+          
+          <Route path="/chatbot" element={
+            <PageTransition>
+              <Chatbot />
+            </PageTransition>
+          } />
+          
+          <Route path="/personality-test" element={
+            <PageTransition>
+              <PersonalityTest />
+            </PageTransition>
+          } />
+          
+        </Routes>
+      </AnimatePresence>
+      
+      {/* Floating Cart */}
+      {!isAuthPage && !isAdminRoute && !isStaffRoute && <FloatingCart />}
+    </>
   );
 }
 
+// ===== APP =====
 function App() {
   return (
     <CartProvider>

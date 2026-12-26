@@ -1,4 +1,4 @@
-// frontend/src/pages/Checkout.jsx
+// frontend/src/pages/customer/Checkout.jsx
 
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -14,7 +14,7 @@ function Checkout() {
   const [loading, setLoading] = useState(false);
   const [orderId, setOrderId] = useState('');
   const [error, setError] = useState('');
-  
+
   // ===== FORM STATE =====
   const [formData, setFormData] = useState({
     fullName: '',
@@ -32,9 +32,11 @@ function Checkout() {
   // ===== DELIVERY OPTIONS =====
   const cities = ['Lahore', 'Karachi', 'Islamabad', 'Faisalabad', 'Rawalpindi', 'Multan', 'Peshawar', 'Quetta'];
   const timeSlots = ['ASAP', '10:00 AM - 12:00 PM', '12:00 PM - 2:00 PM', '2:00 PM - 4:00 PM', '4:00 PM - 6:00 PM', '6:00 PM - 8:00 PM'];
+
+  // ✅ UPDATED: Payment methods with Stripe
   const paymentMethods = [
     { id: 'cash', label: 'Cash on Delivery', icon: '💵', color: '#4CAF50' },
-    { id: 'card', label: 'Credit/Debit Card', icon: '💳', color: '#2196F3' },
+    { id: 'stripe', label: 'Credit/Debit Card', icon: '💳', color: '#2196F3' },
     { id: 'easypaisa', label: 'EasyPaisa', icon: '📱', color: '#FF9800' },
     { id: 'jazzcash', label: 'JazzCash', icon: '📱', color: '#9C27B0' }
   ];
@@ -117,10 +119,21 @@ function Checkout() {
     return method ? method.label : id;
   };
 
-  // ===== ✅ COMPLETE FIXED: HANDLE PLACE ORDER =====
+  // ===== ✅ PAYMENT METHOD MAPPING FOR BACKEND =====
+  const getPaymentMethodBackend = (method) => {
+    const map = {
+      'cash': 'cashOnDelivery',
+      'stripe': 'stripe',
+      'easypaisa': 'easypaisa',
+      'jazzcash': 'jazzcash'
+    };
+    return map[method] || 'cashOnDelivery';
+  };
+
+  // ===== ✅ HANDLE PLACE ORDER WITH STRIPE SUPPORT =====
   const handlePlaceOrder = async () => {
     setError('');
-    
+
     // ✅ Validate required fields
     if (!formData.fullName || formData.fullName.trim() === '') {
       alert('⚠️ Please enter your full name');
@@ -145,7 +158,7 @@ function Checkout() {
       // ✅ Get user ID from localStorage
       const userData = JSON.parse(localStorage.getItem('user') || '{}');
       const userId = userData._id || userData.id;
-      
+
       if (!userId) {
         alert('🔐 User not found. Please login again.');
         navigate('/login');
@@ -155,13 +168,13 @@ function Checkout() {
 
       // ✅ Build order data - ALL required fields
       const orderData = {
-        // ✅ Customer Information - THESE ARE REQUIRED
+        // ✅ Customer Information
         customerName: formData.fullName.trim(),
         customerEmail: formData.email?.trim() || 'customer@email.com',
         customerPhone: formData.phone.trim(),
         customer: userId,
         userId: userId,
-        
+
         // ✅ Order Items
         items: cartItems.map(item => ({
           name: getProductName(item),
@@ -169,21 +182,21 @@ function Checkout() {
           price: getProductPrice(item),
           image: getProductImage(item),
           isCustom: !!(item.customization || item.customizations),
-          customDetails: item.customization 
-            ? JSON.stringify(item.customization) 
-            : item.customizations 
-              ? JSON.stringify(item.customizations) 
+          customDetails: item.customization
+            ? JSON.stringify(item.customization)
+            : item.customizations
+              ? JSON.stringify(item.customizations)
               : ''
         })),
-        
-        // ✅ Pricing - THESE ARE REQUIRED
+
+        // ✅ Pricing
         subtotal: subtotal,
         tax: tax,
         deliveryFee: deliveryFee,
         discount: 0,
         couponCode: '',
         total: total,
-        
+
         // ✅ Delivery Information
         deliveryAddress: {
           street: formData.address.trim(),
@@ -194,30 +207,25 @@ function Checkout() {
         },
         deliveryInstructions: formData.deliveryInstructions || '',
         estimatedDelivery: null,
-        
-        // ✅ Payment Information
-        paymentMethod: formData.paymentMethod === 'cash' ? 'cashOnDelivery' : formData.paymentMethod,
+
+        // ✅ Payment Information - Using mapping function
+        paymentMethod: getPaymentMethodBackend(formData.paymentMethod),
         paymentStatus: 'pending',
-        
+
         // ✅ Status
         status: 'Pending',
-        
+
         // ✅ Additional Info
         notes: formData.deliveryInstructions || '',
         isCustomOrder: false,
         customDetails: '',
-        
+
         // ✅ Delivery Date & Time
         deliveryDate: formData.deliveryDate || '',
         deliveryTime: formData.deliveryTime || 'ASAP'
       };
 
-      // ✅ LOG TO CONSOLE FOR DEBUGGING
       console.log('📦 Sending order data:', JSON.stringify(orderData, null, 2));
-      console.log('✅ customerName:', orderData.customerName);
-      console.log('✅ customerEmail:', orderData.customerEmail);
-      console.log('✅ subtotal:', orderData.subtotal);
-      console.log('✅ total:', orderData.total);
 
       const token = localStorage.getItem('token');
       if (!token) {
@@ -227,21 +235,58 @@ function Checkout() {
         return;
       }
 
+      // ✅ Step 1: Place Order
       const response = await API.post('/orders', orderData);
-      
+
       console.log('✅ Order placed:', response.data);
-      
-      const newOrderId = response.data.order?.orderId || 
-                         response.data.data?.orderId || 
-                         '#' + (response.data.order?._id?.slice(-6) || Date.now().toString().slice(-6));
+
+      const newOrderId = response.data.order?.orderId ||
+        response.data.data?.orderId ||
+        '#' + (response.data.order?._id?.slice(-6) || Date.now().toString().slice(-6));
       setOrderId(newOrderId);
-      
+
+      // ✅ Step 2: If payment method is Stripe, redirect to Stripe
+      if (formData.paymentMethod === 'stripe') {
+        try {
+          // Get product details for Stripe
+          const stripeItems = cartItems.map(item => ({
+            name: getProductName(item),
+            price: getProductPrice(item),
+            quantity: item.quantity || 1,
+            image: getProductImage(item)
+          }));
+
+          const stripeResponse = await API.post('/payments/create-checkout-session', {
+            orderId: newOrderId,
+            total: total,
+            items: stripeItems,
+            customerEmail: formData.email || 'customer@email.com'
+          });
+
+          // ✅ Redirect to Stripe Checkout
+          if (stripeResponse.data.url) {
+            window.location.href = stripeResponse.data.url;
+            setLoading(false);
+            return;
+          } else {
+            throw new Error('No Stripe URL received');
+          }
+
+        } catch (stripeError) {
+          console.error('❌ Stripe error:', stripeError);
+          alert('❌ Payment gateway error. Please try again or use Cash on Delivery.');
+          setLoading(false);
+          return;
+        }
+      }
+
+      // ✅ Step 3: Cash on Delivery flow
       if (clearCart) {
         clearCart();
       }
-      
+
       setStep(3);
-      
+
       alert('🎉 Order placed successfully!\n\n' +
         'Order ID: ' + newOrderId + '\n' +
         'Total: Rs. ' + total.toLocaleString() + '\n\n' +
@@ -251,23 +296,22 @@ function Checkout() {
     } catch (error) {
       console.error('❌ Order error:', error);
       console.error('❌ Error response:', error.response?.data);
-      
-      const errorMsg = error.response?.data?.message || 
-                       error.response?.data?.error || 
-                       'Failed to place order. Please try again.';
+
+      const errorMsg = error.response?.data?.message ||
+        error.response?.data?.error ||
+        'Failed to place order. Please try again.';
       setError(errorMsg);
-      
-      // ✅ Show detailed validation errors
+
       if (error.response?.data?.errors) {
         const validationErrors = error.response.data.errors;
-        const errorList = Object.keys(validationErrors).map(key => 
+        const errorList = Object.keys(validationErrors).map(key =>
           `${key}: ${validationErrors[key]}`
         ).join('\n');
         alert('❌ Validation failed:\n' + errorList);
       } else {
         alert('❌ ' + errorMsg);
       }
-      
+
       if (error.response?.status === 401) {
         navigate('/login');
       }
@@ -337,7 +381,7 @@ function Checkout() {
           fontSize: '120px',
           opacity: 0.08
         }}>🛒</div>
-        
+
         <h1 style={{
           fontSize: '34px',
           color: '#ffffff',
